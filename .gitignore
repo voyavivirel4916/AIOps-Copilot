@@ -1,0 +1,7 @@
+.vscode/
+*.exe
+*.log
+
+.env
+.env.*
+!.env.example

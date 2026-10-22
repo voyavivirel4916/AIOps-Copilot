@@ -219,3 +219,11 @@ curl.exe -i http://localhost:8081/diagnoses/diag-001
 ```
 
 示例 JSON 文件使用同一个 Incident ID（`inc-002`），先创建 Incident 再创建 Diagnosis。服务使用内存 Repository，停止并重新启动服务后，已创建的 Incident 和 Diagnosis 都会清空。
+
+## 环境变量配置
+
+配置项与默认值见 `.env.example`。当前程序读取进程环境变量，
+不会自动加载 `.env` 文件。
+
+PowerShell 中可通过 `$env:PORT = "8081"` 指定监听端口，
+未设置时默认使用 8080。

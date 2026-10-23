@@ -189,6 +189,43 @@ wg.Wait() 返回
 Executor 停止
 ```
 
+## 运行前提
+
+- 本项目当前在 Windows PowerShell、Go 1.27.1 下验证。
+- 在项目根目录执行命令。
+- 首次运行可能需要联网下载 Go 模块依赖。
+- 演示使用 8081 端口；启动前应确认该端口未被其他进程占用。
+- 数据存储在内存中，重启服务后需要重新创建 Incident 和 Diagnosis。
+
+## 自动化检查
+
+在项目根目录执行普通测试：
+
+```powershell
+go test ./...
+```
+
+Windows 下运行 race 检测需要可用的 C 编译器。
+以下示例使用安装在默认位置的 MSYS2 UCRT64 GCC；
+如果安装位置不同，需要调整路径：
+
+```powershell
+$env:CGO_ENABLED = "1"
+$env:CC = "C:\msys64\ucrt64\bin\gcc.exe"
+$env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+
+go test -race ./...
+```
+
+执行静态检查：
+
+```powershell
+go vet ./...
+```
+
+每条检查命令执行后，可立即运行 `$LASTEXITCODE` 查看退出码；
+预期为 0。测试中的 `[no test files]` 表示该包没有测试文件。
+
 ## 本地演示
 
 在项目根目录打开第一个 PowerShell 终端，设置 `PORT` 并启动服务：
@@ -227,3 +264,28 @@ curl.exe -i http://localhost:8081/diagnoses/diag-001
 
 PowerShell 中可通过 `$env:PORT = "8081"` 指定监听端口，
 未设置时默认使用 8080。
+
+## 停止服务
+
+在运行服务的终端按一次 Ctrl+C，程序会开始收尾：
+
+1. 停止接收新连接，等待在途 HTTP 请求。
+2. 停止接收新的诊断 Job，等待已接收的任务。
+3. HTTP 与 Worker 共用约 5 秒的收尾预算。
+
+正常完成时输出 `service stopped`。
+收尾失败或超时时输出 `service exiting with errors`，退出码为 1；
+此时尚未完成的任务不保证完成或保存结果。
+
+当前程序在开始收尾后恢复 Ctrl+C 的默认行为，
+再次按 Ctrl+C 可能立即终止进程。
+
+Windows 下需要直接观察程序退出码时，可以构建后运行：
+
+```powershell
+go build -o "$env:TEMP\aiops-day6-server.exe" ./cmd/server
+$env:PORT = "8081"
+& "$env:TEMP\aiops-day6-server.exe"
+```
+
+程序退出后，在同一终端立即执行 `$LASTEXITCODE` 查看退出码。

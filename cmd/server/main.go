@@ -2,8 +2,13 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"github.com/go-sql-driver/mysql"
+	"github.com/voyavivirel4916/AIOps-Copilot/internal/diagnostic"
+	"github.com/voyavivirel4916/AIOps-Copilot/internal/domain"
 	"log/slog"
+	"net"
 	stdhttp "net/http"
 	"os"
 	"os/signal"
@@ -23,16 +28,92 @@ func main() {
 	slog.SetDefault(logger)
 	// 读取服务器配置，例如监听端口。
 	cfg := config.Load()
+	listener, err := net.Listen("tcp", ":"+cfg.Port)
+	if err != nil {
+		slog.Error("http listener failed", "error", err)
+		os.Exit(1)
+	}
+	defer listener.Close()
+	var analyzer diagnostic.Analyzer
+	switch cfg.DiagnosisProvider {
+	case "simulated":
+	case "deepseek":
+		client, err := diagnostic.NewDeepSeek(cfg.DeepSeekAPIKey)
+		if err != nil {
+			slog.Error("model configuration failed", "error", err)
+			os.Exit(1)
+		}
+		analyzer = client
+	default:
+		slog.Error("unsupported diagnosis provider", "provider", cfg.DiagnosisProvider)
+		os.Exit(1)
+	}
+	slog.Info("diagnosis provider selected", "provider", cfg.DiagnosisProvider)
 
 	// 由 main 组装 repository、service 和 HTTP 路由器之间的依赖。
-	incidentRepository := repository.NewMemoryIncidentRepository()
+	var incidentRepository domain.IncidentRepository
+	var diagnosisRepository domain.DiagnosisRepository
+	switch cfg.Storage {
+	case "memory":
+		incidentRepository = repository.NewMemoryIncidentRepository()
+		diagnosisRepository = repository.NewMemoryDiagnosisRepository()
+	case "mysql":
+		mysqlConfig := mysql.NewConfig()
+		mysqlConfig.User, mysqlConfig.Passwd = cfg.MySQLUser, cfg.MySQLPassword
+		mysqlConfig.Net, mysqlConfig.Addr = "tcp", cfg.MySQLAddr
+		mysqlConfig.DBName = cfg.MySQLDatabase
+		mysqlConfig.Timeout = 5 * time.Second
+		mysqlConfig.ReadTimeout = 5 * time.Second
+		mysqlConfig.WriteTimeout = 5 * time.Second
+		mysqlConfig.Params = map[string]string{"time_zone": "'+00:00'"}
+		db, err := sql.Open("mysql", mysqlConfig.FormatDSN())
+		if err != nil {
+			slog.Error("database initialization failed")
+			os.Exit(1)
+		}
+		db.SetMaxOpenConns(10)
+		db.SetMaxIdleConns(5)
+		db.SetConnMaxLifetime(3 * time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err = db.PingContext(ctx)
+		cancel()
+		if err != nil {
+			db.Close()
+			slog.Error("database connection failed", "error", err)
+			os.Exit(1)
+		}
+		defer db.Close()
+		columns, err := db.Query("SELECT log_text FROM diagnoses LIMIT 0")
+		if err != nil {
+			slog.Error("database schema is outdated; apply migrations/002_diagnosis_log.up.sql", "error", err)
+			os.Exit(1)
+		}
+		columns.Close()
+		incidentRepository = repository.NewMySQLIncidentRepository(db)
+		mysqlDiagnoses := repository.NewMySQLDiagnosisRepository(db)
+		// Single-instance startup: previous pending/running jobs have lost their executor.
+		recoveryCtx, recoveryCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		recovered, err := mysqlDiagnoses.FailInterrupted(recoveryCtx)
+		recoveryCancel()
+		if err != nil {
+			db.Close()
+			slog.Error("interrupted diagnosis recovery failed", "error", err)
+			os.Exit(1)
+		}
+		slog.Info("interrupted diagnoses marked failed", "count", recovered)
+		diagnosisRepository = mysqlDiagnoses
+	default:
+		slog.Error("unsupported storage", "storage", cfg.Storage)
+		os.Exit(1)
+	}
+	slog.Info("storage ready", "storage", cfg.Storage)
 	incidentService := service.NewIncidentService(incidentRepository)
-	diagnosisRepository := repository.NewMemoryDiagnosisRepository()
 	diagnosisExecutor := executor.NewDiagnosisExecutor(10, 2)
-	diagnosisService := service.NewDiagnosisService(
+	diagnosisService := service.NewDiagnosisServiceWithAnalyzer(
 		incidentRepository,
 		diagnosisRepository,
 		diagnosisExecutor,
+		analyzer,
 	)
 
 	// 创建 Gin 路由器，并注入事故与诊断业务所需的 service。
@@ -58,7 +139,7 @@ func main() {
 
 	go func() {
 		slog.Info("server starting", "addr", server.Addr)
-		serverErr <- server.ListenAndServe()
+		serverErr <- server.Serve(listener)
 	}()
 
 	failed := false

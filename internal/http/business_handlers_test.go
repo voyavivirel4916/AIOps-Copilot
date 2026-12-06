@@ -195,3 +195,12 @@ func TestBusinessHandlersCreateIncidentAndCompleteDiagnosis(t *testing.T) {
 		}
 	}
 }
+
+func TestLogDiagnosisRequiresConfiguredAnalyzer(t *testing.T) {
+	router := newBusinessTestRouter(t)
+	assertResponse(t, performJSONRequest(router, http.MethodPost, "/incidents",
+		`{"id":"inc-log","service_id":"svc-001","title":"log check"}`), http.StatusCreated, "")
+	response := performJSONRequest(router, http.MethodPost, "/diagnoses",
+		`{"id":"diag-log","incident_id":"inc-log","log_text":"connect mysql: i/o timeout"}`)
+	assertResponse(t, response, http.StatusInternalServerError, "internal_error")
+}

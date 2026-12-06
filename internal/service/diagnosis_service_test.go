@@ -26,7 +26,7 @@ func TestCreateDiagnosisRequiresExistingIncident(t *testing.T) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 
-	if _, exists := diagnosisRepo.FindByID("diag-001"); exists {
+	if _, exists, err := diagnosisRepo.FindByID("diag-001"); err != nil || exists {
 		t.Fatal("rejected diagnosis should not be saved")
 	}
 
@@ -45,7 +45,11 @@ func TestCreateDiagnosisRequiresExistingIncident(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, exists := diagnosisRepo.FindByID(d.ID)
+	_, exists, lookupErr := diagnosisRepo.FindByID(d.ID)
+
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
 	if !exists {
 		t.Fatal("expected diagnosis to be saved")
 	}
@@ -67,12 +71,16 @@ func TestRunDiagnosisSavesResult(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := svc.runDiagnosis(d.ID)
+	result, err := svc.runDiagnosis(context.Background(), d.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	saved, exists := diagnosisRepo.FindByID(d.ID)
+	saved, exists, lookupErr := diagnosisRepo.FindByID(d.ID)
+
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
 	if !exists ||
 		saved.Status() != domain.DiagnosisCompleted ||
 		saved.Result != result {
@@ -130,7 +138,11 @@ func TestCreateDiagnosisMarksFailedWhenExecutorQueueIsFull(t *testing.T) {
 		t.Fatalf("expected ErrQueueFull, got %v", err)
 	}
 
-	failed, exists := diagnosisRepo.FindByID("diag-001")
+	failed, exists, lookupErr := diagnosisRepo.FindByID("diag-001")
+
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
 	if !exists || failed.Status() != domain.DiagnosisFailed {
 		t.Fatalf("expected rejected diagnosis to be failed, got %+v", failed)
 	}
@@ -157,7 +169,10 @@ func TestCreateDiagnosisRunsAsExecutorJob(t *testing.T) {
 
 	deadline := time.After(time.Second)
 	for {
-		d, exists := diagnosisRepo.FindByID("diag-001")
+		d, exists, lookupErr := diagnosisRepo.FindByID("diag-001")
+		if lookupErr != nil {
+			t.Fatal(lookupErr)
+		}
 		if exists && d.Status() == domain.DiagnosisCompleted {
 			if d.Result != "database connection timeout" {
 				t.Fatalf("unexpected diagnosis result: %q", d.Result)
@@ -193,7 +208,11 @@ func TestCreateDiagnosisMarksFailedWhenExecutorIsStopped(t *testing.T) {
 		t.Fatalf("expected ErrExecutorStopped, got %v", err)
 	}
 
-	d, exists := diagnosisRepo.FindByID("diag-001")
+	d, exists, lookupErr := diagnosisRepo.FindByID("diag-001")
+
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
 	if !exists || d.Status() != domain.DiagnosisFailed {
 		t.Fatalf("expected rejected diagnosis to be failed, got %+v", d)
 	}

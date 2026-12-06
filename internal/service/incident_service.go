@@ -30,7 +30,10 @@ func (s *IncidentService) GetIncident(
 		}
 	}
 
-	incident, ok := s.repo.FindByID(id)
+	incident, ok, err := s.repo.FindByID(id)
+	if err != nil {
+		return domain.Incident{}, domain.DependencyError{Dependency: "incident repository", Err: err}
+	}
 
 	if !ok {
 		// %w保留ErrNotFound错误链，使上层仍可用errors.Is识别原始错误。

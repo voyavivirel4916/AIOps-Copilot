@@ -22,7 +22,11 @@ func TestDiagnosisSaveAndUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, ok := repo.FindByID("diag-001")
+	got, ok, lookupErr := repo.FindByID("diag-001")
+
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
 	if !ok || got.Status() != domain.DiagnosisPending {
 		t.Fatal("expected saved pending diagnosis")
 	}
@@ -38,7 +42,10 @@ func TestDiagnosisSaveAndUpdate(t *testing.T) {
 	}
 
 	// 再次读取，确认完成状态和诊断结果都已更新到仓库。
-	updated, ok := repo.FindByID("diag-001")
+	updated, ok, lookupErr := repo.FindByID("diag-001")
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
 	if !ok ||
 		updated.Status() != domain.DiagnosisCompleted ||
 		updated.Result != "database connection timeout" {
@@ -78,7 +85,7 @@ func TestMemoryDiagnosisRepositoryCreateIfAbsentIsAtomic(t *testing.T) {
 	if got := created.Load(); got != 1 {
 		t.Fatalf("expected one successful creation, got %d", got)
 	}
-	if _, exists := repo.FindByID("diag-001"); !exists {
+	if _, exists, err := repo.FindByID("diag-001"); err != nil || !exists {
 		t.Fatal("expected diagnosis to be stored")
 	}
 }

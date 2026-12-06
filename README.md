@@ -2,7 +2,7 @@
 
 AIOps-Copilot 是一个使用 Go 构建的 AI 运维助手后端项目。
 
-项目从一个最小可运行、可测试的 HTTP 服务开始，后续逐步加入事件管理、数据持久化、日志分析以及 AI 辅助诊断等能力。
+当前已实现事件管理、MySQL 持久化、后台队列和 DeepSeek 日志分析。完整本机启动、架构与三分钟演示见 [演示指南](docs/demo.md)。
 
 ## 项目要解决的问题
 
@@ -29,7 +29,7 @@ AIOps-Copilot 希望提供一个统一的后端服务，首先完成基础的服
 - `Service`、`Incident`、`Diagnosis` 领域模型
 - 受约束的 Diagnosis 状态转换
 - `IncidentRepository` 接口
-- 基于内存 Map 的 Repository 实现
+- 基于内存 Map 和 MySQL 的 Repository 实现
 - Incident Service 业务层
 - 手工依赖注入
 - Validation、NotFound、Conflict、Dependency 错误分类
@@ -54,7 +54,7 @@ AIOps-Copilot 希望提供一个统一的后端服务，首先完成基础的服
 - 微服务架构
 - Kubernetes 部署
 - 用户认证与权限管理
-- 数据库集成
+- 多实例任务协调
 - 日志采集系统
 - 复杂监控仪表盘
 - 多 Agent 工作流
@@ -195,7 +195,7 @@ Executor 停止
 - 在项目根目录执行命令。
 - 首次运行可能需要联网下载 Go 模块依赖。
 - 演示使用 8081 端口；启动前应确认该端口未被其他进程占用。
-- 数据存储在内存中，重启服务后需要重新创建 Incident 和 Diagnosis。
+- 默认 STORAGE=memory，重启会丢失记录；STORAGE=mysql 保存记录。完整模型演示使用 MySQL，见演示指南。
 
 ## 自动化检查
 
@@ -226,12 +226,14 @@ go vet ./...
 每条检查命令执行后，可立即运行 `$LASTEXITCODE` 查看退出码；
 预期为 0。测试中的 `[no test files]` 表示该包没有测试文件。
 
-## 本地演示
+## 基础模拟演示
 
 在项目根目录打开第一个 PowerShell 终端，设置 `PORT` 并启动服务：
 
 ```powershell
 $env:PORT = "8081"
+$env:STORAGE = "memory"
+$env:DIAGNOSIS_PROVIDER = "simulated"
 go run ./cmd/server
 ```
 
@@ -289,3 +291,38 @@ $env:PORT = "8081"
 ```
 
 程序退出后，在同一终端立即执行 `$LASTEXITCODE` 查看退出码。
+## 单实例中断任务恢复
+
+STORAGE=mysql 启动时，数据库连接检查成功后，程序会把库内 pending/running 诊断标为 failed，再启动 Worker 和 HTTP。completed 的状态和结果保留，已 failed 的记录保留。日志 interrupted diagnoses marked failed 的 count 表示本次更新数量。恢复失败会使启动失败。
+
+该规则适用于一个数据库由一个服务实例执行任务的部署。启动前需确保此前实例已退出；多个实例共享库需要额外的任务归属或租约机制。此处没有自动重试任务，重新诊断需使用新诊断 ID。种子中的 pending 记录也符合恢复条件，下一次启动可能变成 failed。
+
+TestMySQLCrashRecovery 使用独立随机测试库和测试子进程。子进程让一个 Job 阻塞在 running，另一个经 Service 提交进入 pending，然后以退出码 23 立即结束。父测试确认遗留状态，再调用与启动流程相同的恢复方法，检查 failed、完成结果保留及重复恢复零更新。该测试验证 Service/Executor/Repository 路径，HTTP 入口沿用已有测试。
+
+本机设置 AIOPS_TEST_MYSQL_PASSWORD 后运行：
+go test ./internal/repository -run '^TestMySQLCrashRecovery$' -v -count=1
+
+## Day 4 日志诊断
+
+在 mysql 客户端选择应用库后，执行一次增量迁移：
+USE aiops_copilot;
+source D:/Code/Go/AIOps-Copilot/migrations/002_diagnosis_log.up.sql
+
+新建库按 001_core.up.sql、002_diagnosis_log.up.sql、seed.sql 的顺序初始化。测试会在独立随机库自动执行这些步骤。002 down 会删除日志列及其内容，仅用于明确回退。
+
+启动时设置 STORAGE=mysql、DIAGNOSIS_PROVIDER=deepseek、MYSQL_PASSWORD 和 DEEPSEEK_API_KEY。环境变量在启动 Go 的窗口设置；.env.example 仅作示例，不会自动加载。模型为 DeepSeek 官方 deepseek-flash，非思考模式。请求包含 id、incident_id、log_text（非空且最多 32768 字节）。HTTP 请求体上限 64 KiB。
+
+POST 先保存 pending 及输入日志，再进入 Worker。模型分析有 45 秒超时，要求 summary、possible_causes、evidence、next_checks；引用必须是输入日志中的非空原文。合法报告保存为 completed，信息不足也可以是合法结论；模型请求失败、截断、字段缺失、引用无效或超时会使任务 failed。GET 保留 result 字符串，并添加 report 对象用于读取结构化报告。引用包含检查只能确认原文存在，不能证明推理正确，仍需人工评测。
+
+模拟模式是默认值。模拟模式接受原来的无日志请求，提交日志会明确报错。DeepSeek 模式要求 log_text。旧记录可继续 GET，旧的纯文本 result 对应 report=null。
+
+在 PowerShell 运行：
+powershell -NoProfile -ExecutionPolicy Bypass -File examples/day4_demo.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File examples/day4_demo.ps1 -Insufficient
+
+脚本分别提交超时日志和信息不足日志，使用新 ID，轮询到终态并显示 report。运行前 MySQL 中需有种子服务 svc-001。
+
+启动演示服务可运行：
+powershell -NoProfile -ExecutionPolicy Bypass -File examples/start_deepseek.ps1
+
+脚本使用本机 root、127.0.0.1:3306、aiops_copilot 与 8081，按需提示密码和 Key，结束时清除子 PowerShell 的凭据环境变量。先应用 002 迁移并停止同库旧实例。

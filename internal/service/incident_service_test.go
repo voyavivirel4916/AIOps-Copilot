@@ -10,6 +10,7 @@ import (
 type fakeIncidentRepository struct {
 	incidents map[string]domain.Incident
 	saveErr   error
+	findErr   error
 }
 
 func (r *fakeIncidentRepository) Save(
@@ -39,9 +40,9 @@ func (r *fakeIncidentRepository) CreateIfAbsent(
 
 func (r *fakeIncidentRepository) FindByID(
 	id string,
-) (domain.Incident, bool) {
+) (domain.Incident, bool, error) {
 	incident, ok := r.incidents[id]
-	return incident, ok
+	return incident, ok, r.findErr
 }
 
 func TestGetIncidentSuccess(t *testing.T) {
@@ -257,5 +258,15 @@ func TestCreateIncidentValidation(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+func TestCreateDiagnosisIncidentLookupFailure(t *testing.T) {
+	cause := errors.New("database unavailable")
+	svc := NewDiagnosisService(&fakeIncidentRepository{findErr: cause}, nil, nil)
+	_, err := svc.CreateDiagnosis("diag-001", "inc-002")
+	var dep domain.DependencyError
+	if !errors.As(err, &dep) || !errors.Is(err, cause) {
+		t.Fatalf("expected repository failure, got %v", err)
 	}
 }

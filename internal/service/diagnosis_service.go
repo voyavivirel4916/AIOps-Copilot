@@ -2,18 +2,24 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/voyavivirel4916/AIOps-Copilot/internal/diagnostic"
 	"log"
+	"strings"
+	"time"
 
 	"github.com/voyavivirel4916/AIOps-Copilot/internal/domain"
 	"github.com/voyavivirel4916/AIOps-Copilot/internal/executor"
 )
 
 type DiagnosisService struct {
-	incidentRepo  domain.IncidentRepository
-	diagnosisRepo domain.DiagnosisRepository
-	executor      *executor.DiagnosisExecutor
+	incidentRepo    domain.IncidentRepository
+	diagnosisRepo   domain.DiagnosisRepository
+	executor        *executor.DiagnosisExecutor
+	analyzer        diagnostic.Analyzer
+	analysisTimeout time.Duration
 }
 
 func NewDiagnosisService(
@@ -22,14 +28,29 @@ func NewDiagnosisService(
 	exec *executor.DiagnosisExecutor,
 ) *DiagnosisService {
 	return &DiagnosisService{
-		incidentRepo:  incidentRepo,
-		diagnosisRepo: diagnosisRepo,
-		executor:      exec,
+		incidentRepo:    incidentRepo,
+		diagnosisRepo:   diagnosisRepo,
+		executor:        exec,
+		analysisTimeout: 45 * time.Second,
 	}
 }
 
-func (s *DiagnosisService) CreateDiagnosis(
-	id, incidentID string,
+func NewDiagnosisServiceWithAnalyzer(
+	incidentRepo domain.IncidentRepository,
+	diagnosisRepo domain.DiagnosisRepository,
+	exec *executor.DiagnosisExecutor,
+	analyzer diagnostic.Analyzer,
+) *DiagnosisService {
+	svc := NewDiagnosisService(incidentRepo, diagnosisRepo, exec)
+	svc.analyzer = analyzer
+	return svc
+}
+
+func (s *DiagnosisService) CreateDiagnosis(id, incidentID string) (domain.Diagnosis, error) {
+	return s.CreateDiagnosisWithLog(id, incidentID, "")
+}
+func (s *DiagnosisService) CreateDiagnosisWithLog(
+	id, incidentID, logText string,
 ) (domain.Diagnosis, error) {
 	if id == "" {
 		return domain.Diagnosis{}, domain.ValidationError{
@@ -44,7 +65,20 @@ func (s *DiagnosisService) CreateDiagnosis(
 		}
 	}
 
-	if _, exists := s.incidentRepo.FindByID(incidentID); !exists {
+	if len(logText) > 32768 {
+		return domain.Diagnosis{}, domain.ValidationError{Field: "log_text", Message: "must be at most 32768 bytes"}
+	}
+	if s.analyzer != nil && strings.TrimSpace(logText) == "" {
+		return domain.Diagnosis{}, domain.ValidationError{Field: "log_text", Message: "is required for model analysis"}
+	}
+	if s.analyzer == nil && logText != "" {
+		return domain.Diagnosis{}, domain.DependencyError{Dependency: "diagnosis analyzer", Err: errors.New("model analysis is not configured")}
+	}
+	_, exists, err := s.incidentRepo.FindByID(incidentID)
+	if err != nil {
+		return domain.Diagnosis{}, domain.DependencyError{Dependency: "incident repository", Err: err}
+	}
+	if !exists {
 		return domain.Diagnosis{},
 			fmt.Errorf("incident %s: %w", incidentID, domain.ErrNotFound)
 	}
@@ -54,6 +88,7 @@ func (s *DiagnosisService) CreateDiagnosis(
 		return domain.Diagnosis{}, err
 	}
 
+	d.LogText = logText
 	created, err := s.diagnosisRepo.CreateIfAbsent(d)
 	if err != nil {
 		return domain.Diagnosis{}, domain.DependencyError{
@@ -68,8 +103,8 @@ func (s *DiagnosisService) CreateDiagnosis(
 
 	job := executor.DiagnosisJob{
 		ID: id,
-		Run: func(context.Context) (string, error) {
-			return s.runDiagnosis(id)
+		Run: func(ctx context.Context) (string, error) {
+			return s.runDiagnosis(ctx, id)
 		},
 		OnComplete: func(_ string, err error) {
 			if err == nil {
@@ -108,7 +143,10 @@ func (s *DiagnosisService) GetDiagnosis(
 		}
 	}
 
-	d, exists := s.diagnosisRepo.FindByID(id)
+	d, exists, err := s.diagnosisRepo.FindByID(id)
+	if err != nil {
+		return domain.Diagnosis{}, domain.DependencyError{Dependency: "diagnosis repository", Err: err}
+	}
 	if !exists {
 		return domain.Diagnosis{},
 			fmt.Errorf("diagnosis %s: %w", id, domain.ErrNotFound)
@@ -118,7 +156,10 @@ func (s *DiagnosisService) GetDiagnosis(
 }
 
 func (s *DiagnosisService) failDiagnosis(id string) error {
-	d, exists := s.diagnosisRepo.FindByID(id)
+	d, exists, err := s.diagnosisRepo.FindByID(id)
+	if err != nil {
+		return domain.DependencyError{Dependency: "diagnosis repository", Err: err}
+	}
 	if !exists {
 		return fmt.Errorf("find diagnosis %s to mark failed: %w", id, domain.ErrNotFound)
 	}
@@ -137,8 +178,11 @@ func (s *DiagnosisService) failDiagnosis(id string) error {
 	return nil
 }
 
-func (s *DiagnosisService) runDiagnosis(id string) (string, error) {
-	d, exists := s.diagnosisRepo.FindByID(id)
+func (s *DiagnosisService) runDiagnosis(ctx context.Context, id string) (string, error) {
+	d, exists, err := s.diagnosisRepo.FindByID(id)
+	if err != nil {
+		return "", domain.DependencyError{Dependency: "diagnosis repository", Err: err}
+	}
 	if !exists {
 		return "", fmt.Errorf(
 			"diagnosis %s: %w", id, domain.ErrNotFound,
@@ -157,8 +201,27 @@ func (s *DiagnosisService) runDiagnosis(id string) (string, error) {
 		}
 	}
 
-	// 暂时模拟诊断；后面再替换成真正的诊断逻辑。
+	// The legacy mode provides a fixed result when no analyzer is configured.
 	result := "database connection timeout"
+	if s.analyzer != nil {
+		analysisCtx, cancel := context.WithTimeout(ctx, s.analysisTimeout)
+		defer cancel()
+		report, err := s.analyzer.Analyze(analysisCtx, d.LogText)
+		if err == nil {
+			err = analysisCtx.Err()
+		}
+		if err != nil {
+			return "", fmt.Errorf("analyze diagnosis %s: %w", id, err)
+		}
+		if err := report.Validate(d.LogText); err != nil {
+			return "", fmt.Errorf("validate diagnosis %s: %w", id, err)
+		}
+		encoded, err := json.Marshal(report)
+		if err != nil {
+			return "", err
+		}
+		result = string(encoded)
+	}
 
 	if !d.Complete(result) {
 		return "", fmt.Errorf(

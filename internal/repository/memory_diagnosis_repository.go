@@ -41,12 +41,12 @@ func (r *MemoryDiagnosisRepository) Save(d domain.Diagnosis) error {
 
 func (r *MemoryDiagnosisRepository) FindByID(
 	id string,
-) (domain.Diagnosis, bool) {
+) (domain.Diagnosis, bool, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	d, ok := r.data[id]
-	return d, ok
+	return d, ok, nil
 }
 
 var _ domain.DiagnosisRepository = (*MemoryDiagnosisRepository)(nil)

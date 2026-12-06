@@ -41,12 +41,12 @@ func (r *MemoryIncidentRepository) Save(incident domain.Incident) error {
 	return nil
 }
 
-func (r *MemoryIncidentRepository) FindByID(id string) (domain.Incident, bool) {
+func (r *MemoryIncidentRepository) FindByID(id string) (domain.Incident, bool, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	incident, ok := r.data[id]
-	return incident, ok
+	return incident, ok, nil
 }
 
 // 验证：请编译器确认 *MemoryIncidentRepository

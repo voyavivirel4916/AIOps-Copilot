@@ -49,7 +49,10 @@ func TestMemoryIncidentRepositorySaveAndFind(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	got, ok := repo.FindByID("inc-001")
+	got, ok, err := repo.FindByID("inc-001")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if !ok {
 		t.Fatal("expected incident to exist")
@@ -63,7 +66,10 @@ func TestMemoryIncidentRepositorySaveAndFind(t *testing.T) {
 func TestMemoryIncidentRepositoryFindMissing(t *testing.T) {
 	repo := NewMemoryIncidentRepository()
 
-	_, ok := repo.FindByID("missing")
+	_, ok, err := repo.FindByID("missing")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if ok {
 		t.Fatal("expected incident not to exist")
@@ -100,7 +106,7 @@ func TestMemoryIncidentRepositoryCreateIfAbsentIsAtomic(t *testing.T) {
 	if got := created.Load(); got != 1 {
 		t.Fatalf("expected one successful creation, got %d", got)
 	}
-	if _, exists := repo.FindByID("inc-001"); !exists {
+	if _, exists, err := repo.FindByID("inc-001"); err != nil || !exists {
 		t.Fatal("expected incident to be stored")
 	}
 }

@@ -6,7 +6,7 @@
 go test ./internal/executor -run '^$' -bench '^BenchmarkChannel$' -benchmem -benchtime=1s -count=3
 $env:AIOPS_QUEUE_TEST_DSN='root:本地测试密码@tcp(127.0.0.1:13306)/aiops_copilot?timeout=3s'
 $env:AIOPS_QUEUE_TEST_REDIS='127.0.0.1:实际测试端口'
-go test ./internal/queue -run '^TestReliableQueue$' -count=1 -v
+go test ./internal/queue -run '^(TestReliableQueue|TestStreamCleanup)$' -count=1 -v
 ```
 
 运行 Redis 进程重启用例时，将专用 Redis 容器命名为 aiops-q-redis，设置 AIOPS_QUEUE_TEST_RESTART_CONTAINER 为该名称。测试会重启这个容器。未配置 DSN 时测试显式跳过。测试库需要 seed 中的 inc-002，避免与其他写入共用。

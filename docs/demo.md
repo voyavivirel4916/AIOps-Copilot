@@ -22,16 +22,16 @@ main 根据配置组装依赖。提交时先保存 pending 和日志，再入队
 
 ## 环境与数据库
 
-已使用 Windows PowerShell、Go 1.27.1、MySQL 8.4.13 验证。本机示例路径为 D:/Code/Go/AIOps-Copilot、D:/mysql/Server。启动脚本把 Go 缓存放在 D:/GoCache。其他电脑需按安装路径调整。
+已使用 Windows PowerShell、Go 1.27.1、MySQL 8.4.13 验证。以下命令从仓库根目录运行。
 
 先停止使用同一数据库的旧 Go 实例，即使端口不同，也不支持同时运行。MySQL 保持运行。
 
 仅首次建库时，在 mysql 客户端执行下面三条。已有完整表结构请跳过，002 不能重复执行。
 
 ```sql
-source D:/Code/Go/AIOps-Copilot/migrations/001_core.up.sql
-source D:/Code/Go/AIOps-Copilot/migrations/002_diagnosis_log.up.sql
-source D:/Code/Go/AIOps-Copilot/migrations/seed.sql
+source migrations/001_core.up.sql
+source migrations/002_diagnosis_log.up.sql
+source migrations/seed.sql
 ```
 
 已有旧表但缺 log_text 时，先 USE aiops_copilot，再只执行 002。可以用 SHOW COLUMNS FROM aiops_copilot.diagnoses LIKE 'log_text'; 检查。种子服务 svc-001 必须存在。
@@ -41,7 +41,6 @@ source D:/Code/Go/AIOps-Copilot/migrations/seed.sql
 第一个 PowerShell 窗口执行，保持运行。
 
 ```powershell
-Set-Location 'D:\Code\Go\AIOps-Copilot'
 powershell -NoProfile -ExecutionPolicy Bypass -File examples/start_deepseek.ps1
 ```
 
@@ -52,7 +51,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File examples/start_deepseek.ps1
 第二个 PowerShell 窗口执行。
 
 ```powershell
-Set-Location 'D:\Code\Go\AIOps-Copilot'
 curl.exe -i http://localhost:8081/health
 powershell -NoProfile -ExecutionPolicy Bypass -File examples/day4_demo.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File examples/day4_demo.ps1 -Insufficient
@@ -102,15 +100,11 @@ go test ./internal/service -run '^TestDiagnosisModelTimeoutIsSavedAsFailed$' -v 
 ## 当前版本检查
 
 ```powershell
-$env:GOCACHE = 'D:\GoCache\build'
-$env:GOMODCACHE = 'D:\GoCache\mod'
-$env:GOTMPDIR = 'D:\GoCache\tmp'
-New-Item -ItemType Directory -Force $env:GOTMPDIR | Out-Null
 go test ./... -count=1
 go vet ./...
 ```
 
-每条命令之后立即查看 $LASTEXITCODE，预期 0。没有 AIOPS_TEST_MYSQL_PASSWORD 时，真实 MySQL 测试会跳过，不能记为真库通过。真库用例使用每次新建的 aiops_test_ 随机库并清理，需要建库/删库权限。已有 Day 2/3 用户实测证据，但新增日志字段的当前真库回归仍需另行运行确认。race 检查前提见 README，不把普通测试当作 race 检查。
+每条命令之后立即查看 $LASTEXITCODE，预期 0。没有 AIOPS_TEST_MYSQL_PASSWORD 时，真实 MySQL 测试会跳过，不能记为真库通过。真库用例使用每次新建的 aiops_test_ 随机库并清理，需要建库/删库权限。已有 Day 2/3 用户实测证据，但新增日志字段的当前真库回归仍需另行运行确认。race 检查记录见 [阶段 0](engineering/2026-12-10-phase-0.md)，不把普通测试当作 race 检查。
 
 ## 三分钟讲解顺序
 
@@ -120,12 +114,11 @@ go vet ./...
 4. 2:00–2:30，运行不存在 ID 的 GET，用响应 request_id 对上 404 日志。
 5. 2:30–3:00，说明以下边界及 AI/本人分工。
 
-## 当前边界
+## Channel 单实例演示的边界
 
-- 单实例。重启在 Worker 启动前把 pending/running 标为 failed，不自动续跑；不能用于多个实例共享任务库。
+- 本演示使用默认 Channel 模式。重启在 Worker 启动前把 pending/running 标为 failed，不自动续跑；不能用于多个实例共享任务库。
 - HTTP 和 Worker 收尾共用约 5 秒，模型调用上限 45 秒，退出时不保证任务能完成。
-- 没有自动重试、持久化消息队列、认证或权限控制，当前用于本机演示。
+- Redis 模式的重试与恢复方式见 [项目 README](../README.md#可靠路径)。服务未提供认证或权限控制，请在本机演示。
 - 报告验证格式、字段和原文引用，不能保证推理正确，不能据此自动执行运维操作。
 - /health 是基本存活检查，没有逐次检测数据库或模型供应商。
 - AI 编写主要实现与测试；学习者定义场景、审查行为、运行真实验收并解释边界。独立 Go 书写仍在练习。
-

@@ -2,10 +2,6 @@ param([int]$Port = 8081)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
-$env:GOCACHE = 'D:\GoCache\build'
-$env:GOMODCACHE = 'D:\GoCache\mod'
-$env:GOTMPDIR = 'D:\GoCache\tmp'
-New-Item -ItemType Directory -Force $env:GOTMPDIR | Out-Null
 $env:PORT = [string]$Port
 $env:STORAGE = 'mysql'
 $env:DIAGNOSIS_PROVIDER = 'deepseek'

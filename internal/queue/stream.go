@@ -115,15 +115,19 @@ func (s Stream) process(ctx context.Context, m redis.XMessage) {
 			slog.Debug("diagnosis notification skipped", "diagnosis_id", id)
 		}
 	}
-	// This stream is dedicated to one group. Delete only after successful ACK.
-	if err := s.Client.XAck(ctx, s.Key, group, m.ID).Err(); err != nil {
-		slog.Warn("queue ack failed", "error", err)
-		return
-	}
-	if err := s.Client.XDel(ctx, s.Key, m.ID).Err(); err != nil {
-		slog.Warn("queue cleanup failed", "error", err)
+	if err := ackAndDelete.Run(ctx, s.Client, []string{s.Key}, group, m.ID).Err(); err != nil {
+		slog.Warn("queue ack and cleanup failed", "error", err)
 	}
 }
+
+// The stream has one consumer group. Delete only an entry this call acknowledged.
+var ackAndDelete = redis.NewScript(`
+local acked = redis.call('XACK', KEYS[1], ARGV[1], ARGV[2])
+if acked == 1 then
+    redis.call('XDEL', KEYS[1], ARGV[2])
+end
+return acked
+`)
 
 func pause(ctx context.Context, d time.Duration) {
 	timer := time.NewTimer(d)

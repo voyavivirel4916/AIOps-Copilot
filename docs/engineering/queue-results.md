@@ -16,3 +16,18 @@
 相同容量下，Redis 方案承担了额外的 SQL 事务与 Redis I/O，受理与完成速率均低于 Channel。原生容量下，Redis 接下了这次突发的全部请求，排队和观测延迟随之上升。此实验未量化 CPU、内存、稳态极限或多实例扩容效益。轮询从提交完成后开始，观测延迟不能当成任务实际完成时延。
 
 实现取舍：固定 60 秒数据库执行租约配合 45 秒分析超时，没有续租心跳。outbox 用下一次发布时间表示发送租约，终态事务删除该行。原配置保留 Channel 调度，HTTP 队列满现在统一返回 503。业务任务在真实 Worker 强退后的 PEL 接管、Redis 丢失全部数据和长时稳态压测尚未实测。Windows race 启动失败见阶段 0。
+
+## Lua 收尾验证
+
+| 检查 | 结果 |
+| --- | --- |
+| 改动前 Redis 边界测试 | 重复确认、从未投递及组不存在三例复现误删 |
+| 改动后 Redis 7.4 和 MySQL 8.4 | TestStreamCleanup 五个子用例及 TestReliableQueue 通过 |
+| go test ./... -count=1 和 go vet ./... | 退出码 0。本轮配置了可靠队列集成库。旧版独立 MySQL 测试需要另一套环境变量，本轮跳过 |
+| HTTP 冒烟 | 10 请求，2 并发，10 ms 模拟诊断，10 个 202 均完成，外层退出码 0 |
+
+[集成测试日志](evidence/final-queue-tests.txt) · [HTTP 冒烟原始数据](evidence/redis-lua-smoke.json)
+
+旧压测的退出码 1 无法从保留日志反推。用独立 PowerShell 进程运行指向随机不存在文件的 Remove-Item，并设置 ErrorAction SilentlyContinue，实测退出码仍为 1。这说明末尾的静默清理可能影响外层状态。Lua 冒烟先检查构建状态，等待服务进程退出，确认文件存在后再清理，实测外层退出 0。历史九轮样本仍保留，Lua 冒烟只验证运行路径，未重跑完整性能矩阵。
+
+Redis 重启沿用上一阶段验证记录，本轮复测了消费者组删除。尚未复测 Windows race，未验证真实 Worker 强退接管及 Redis 数据全量丢失。Lua 用法针对专用单组 Stream，Redis 脚本原子性属于 Redis 内部执行隔离。历史已确认但未删除的条目不由此次变更回收。

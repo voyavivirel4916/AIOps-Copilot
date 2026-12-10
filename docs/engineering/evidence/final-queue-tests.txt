@@ -1,0 +1,27 @@
+=== RUN   TestStreamCleanup
+=== RUN   TestStreamCleanup/pending
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677365-0
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677365-0
+=== RUN   TestStreamCleanup/already_acknowledged
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677400-0
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677400-0
+=== RUN   TestStreamCleanup/never_delivered
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677414-0
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677414-0
+=== RUN   TestStreamCleanup/deleted_pending_payload
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677425-0
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677425-0
+=== RUN   TestStreamCleanup/group_missing
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677438-0
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677438-0
+--- PASS: TestStreamCleanup (0.10s)
+    --- PASS: TestStreamCleanup/pending (0.05s)
+    --- PASS: TestStreamCleanup/already_acknowledged (0.01s)
+    --- PASS: TestStreamCleanup/never_delivered (0.01s)
+    --- PASS: TestStreamCleanup/deleted_pending_payload (0.01s)
+    --- PASS: TestStreamCleanup/group_missing (0.01s)
+=== RUN   TestReliableQueue
+2026/12/10 11:34:37 WARN invalid diagnosis message message_id=1796873677605-0
+--- PASS: TestReliableQueue (2.66s)
+PASS
+ok  	github.com/voyavivirel4916/AIOps-Copilot/internal/queue	4.550s

@@ -1,0 +1,89 @@
+{
+  "label": "redis-lua-smoke",
+  "requests": 10,
+  "concurrency": 2,
+  "submit_ms": 307.1644,
+  "elapsed_ms": 522.8618,
+  "rows": [
+    {
+      "id": "bench-2e482dd2aaa847858a7945b9fb373e81-0",
+      "started_ms": 40.8379,
+      "http": 202,
+      "accepted_ms": 111.6627,
+      "terminal": "completed",
+      "terminal_ms": 369.5619
+    },
+    {
+      "id": "bench-2e482dd2aaa847858a7945b9fb373e81-1",
+      "started_ms": 56.3415,
+      "http": 202,
+      "accepted_ms": 124.758,
+      "terminal": "completed",
+      "terminal_ms": 379.8122
+    },
+    {
+      "id": "bench-2e482dd2aaa847858a7945b9fb373e81-2",
+      "started_ms": 125.6513,
+      "http": 202,
+      "accepted_ms": 155.0262,
+      "terminal": "completed",
+      "terminal_ms": 394.8943
+    },
+    {
+      "id": "bench-2e482dd2aaa847858a7945b9fb373e81-3",
+      "started_ms": 128.1543,
+      "http": 202,
+      "accepted_ms": 170.4998,
+      "terminal": "completed",
+      "terminal_ms": 406.6629
+    },
+    {
+      "id": "bench-2e482dd2aaa847858a7945b9fb373e81-4",
+      "started_ms": 171.2519,
+      "http": 202,
+      "accepted_ms": 200.28,
+      "terminal": "completed",
+      "terminal_ms": 413.9614
+    },
+    {
+      "id": "bench-2e482dd2aaa847858a7945b9fb373e81-5",
+      "started_ms": 172.0546,
+      "http": 202,
+      "accepted_ms": 215.9667,
+      "terminal": "completed",
+      "terminal_ms": 422.1737
+    },
+    {
+      "id": "bench-2e482dd2aaa847858a7945b9fb373e81-6",
+      "started_ms": 217.2178,
+      "http": 202,
+      "accepted_ms": 245.9682,
+      "terminal": "completed",
+      "terminal_ms": 429.2405
+    },
+    {
+      "id": "bench-2e482dd2aaa847858a7945b9fb373e81-7",
+      "started_ms": 218.2492,
+      "http": 202,
+      "accepted_ms": 261.2088,
+      "terminal": "completed",
+      "terminal_ms": 436.0091
+    },
+    {
+      "id": "bench-2e482dd2aaa847858a7945b9fb373e81-8",
+      "started_ms": 262.2069,
+      "http": 202,
+      "accepted_ms": 291.8131,
+      "terminal": "completed",
+      "terminal_ms": 470.3206
+    },
+    {
+      "id": "bench-2e482dd2aaa847858a7945b9fb373e81-9",
+      "started_ms": 263.2171,
+      "http": 202,
+      "accepted_ms": 306.7048,
+      "terminal": "completed",
+      "terminal_ms": 500.3494
+    }
+  ]
+}

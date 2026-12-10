@@ -1,52 +1,76 @@
-# AIOps Copilot
+# AIOps-Copilot
 
-一个用于 Go 后端学习和面试展示的异步日志诊断服务。客户端创建事故、提交诊断并按 ID 查询状态和结果。默认返回模拟结果，配置 DeepSeek 后可生成含原文证据的结构化报告。
+AIOps-Copilot 是一个使用 Go 构建的 AI 运维助手后端项目。
 
-## 双队列架构
+## 项目要解决的问题
+
+在实际的软件系统中，开发和运维人员往往需要从多个来源查看服务状态、日志、警告和故障信息。
+
+AIOps-Copilot 把事件记录和日志诊断放在同一个后端服务里。比如服务出现数据库连接超时，开发或运维人员可以先记录事件，再提交相关日志，稍后查看可能原因、原文证据和建议检查项。
+
+目前主要提供：
+
+- 健康检查和事件创建，通过 HTTP 接口提交诊断、查询进度与结果。
+- 内存和 MySQL 两种存储方式。默认可以在本地直接运行。
+- Channel 和 Redis Streams 两种后台队列。诊断默认使用模拟结果，也可以接入 DeepSeek 分析日志。
+
+## 技术栈与架构
+
+服务用 Go 和 Gin 提供 HTTP 接口，MySQL 保存事件和诊断，Redis Streams 用于可选的持久化任务分发。HTTP 层处理请求和响应，Service 负责业务流程，领域模型约束状态转换，Repository 封装数据访问。
 
 ```mermaid
 flowchart LR
-    API[HTTP /diagnoses] --> S[诊断 Service]
+    API[HTTP 接口] --> S[Service]
     S -->|Channel 模式| C[有界 Channel]
     C --> W[本地 Worker Pool]
-    S -->|Redis 模式| T[MySQL 同事务写任务与 outbox]
-    T --> D[Dispatcher]
-    D --> R[Redis Stream 消费者组]
-    R --> P[固定数量的消费者]
-    P --> L[MySQL 条件领取与执行租约]
-    L --> A[模拟诊断或 DeepSeek]
-    W --> A
-    A --> F[保存结果或安排重试]
-    F -->|Redis 路径提交成功后| K[Lua 确认并删除]
+    S -->|Redis 模式| O[MySQL 任务与 Outbox]
+    O --> D[后台投递]
+    D --> R[Redis Streams]
+    R --> G[消费者组]
+    W --> A[分析日志并保存结果]
+    G --> A
 ```
 
-| | Channel | Redis Stream |
-| --- | --- | --- |
-| 依赖 | 内存或 MySQL | MySQL 与 Redis |
-| 并发 | 每实例默认 2 个 Worker，缓冲 10 | 每实例默认 2 个消费者，全库默认 1000 个未终态任务 |
-| 过载 | 缓冲满时拒绝 | MySQL 容量行在事务内串行检查积压 |
-| 恢复 | MySQL 模式启动时将中断任务标为失败，适用于单实例 | outbox 补投、PEL 回收、消费者组重建与执行租约接管 |
+默认的 Channel 模式适合本地或单实例运行。固定数量的 Worker 从有界队列取任务，缓冲区满时返回 HTTP 503。进程退出会丢失内存中的任务队列。使用 MySQL 时，Channel 模式会在重启时把中断任务标记为失败。
 
-两种模式满载均返回 HTTP 503 和 Retry-After。Redis 模式的 202 表示任务和 outbox 已提交。实例间须使用相同队列配置与同一任务库，同一任务库只能运行一种队列模式。
+Redis 模式把任务和待发送记录写入同一个 MySQL 事务，这就是 Transactional Outbox。后台投递器可以补发尚未完成的任务。消费者组在实例之间分配消息，每个实例仍限制并发，MySQL 同时限制任务积压。消费者拿到执行租约后才开始分析，失败后可以按计划重试，处理结果提交后再确认消息。消息可能重复投递，同一个任务库应统一使用一种队列模式。实现细节见 [可靠队列说明](docs/engineering/queue-interview.md)。
 
-## 可靠路径
+## 项目结构
 
-1. **Transactional Outbox**。任务与待发送记录同事务提交。Dispatcher 取得发送租约后执行 XADD，再用 dispatch_version 更新发布时间。失败重试会推进版本，避免迟到的发布确认覆盖下次重试时间。
-2. **执行租约**。MySQL 行锁控制领取。固定 60 秒租约配合 45 秒分析超时。终态和重试写入都要求当前 execution_version 和未过期租约。
-3. **重试与回收**。最多领取 3 次，前两次分析失败后分别等待 1 秒、2 秒。未确认消息可用 XAUTOCLAIM 回收。消费者遇到 NOGROUP 自动重建组，未终态 outbox 仍可补投。
-4. **确认清理**。业务提交后才 ACK。Lua 在当前单组 Stream 内原子执行 XACK；只在返回 1 时 XDEL。重复确认、组不存在或消息未投递时，本次没有确认记录可移除，消息保留。已删除正文但仍在 PEL 的消息可以确认。
+```text
+cmd/server/            服务入口与依赖组装
+internal/http/         路由和请求处理
+internal/service/      事件与诊断流程
+internal/domain/       领域模型与状态约束
+internal/repository/   内存与 MySQL 存储
+internal/executor/     Channel Worker Pool
+internal/queue/        Redis 消费与 MySQL Outbox
+internal/diagnostic/   日志分析
+migrations/            数据库脚本
+examples/              请求示例与压测脚本
+docs/                  工程文档
+```
 
-通知可能重复投递，外部分析也可能在租约失效后被再次调用。版本校验限制的是结果写入。MySQL 是任务状态和执行权的事实源，Lua 原子性只覆盖 Redis 命令。
+## 快速启动
 
-## 本地启动
-
-需要 Go 1.27.1。以下命令在仓库根目录以 PowerShell 执行，服务监听 8080。
+需要 Go 1.27.1。从仓库根目录启动，默认使用内存、Channel 和模拟诊断。
 
 ```powershell
 go run ./cmd/server
 ```
 
-默认使用内存、Channel 和模拟诊断。Redis 路径先准备 MySQL 8.4 和 Redis 7.4，使用 MySQL 客户端依次执行：
+在另一个终端创建事件，提交诊断，再通过返回的 ID 查询结果。
+
+```powershell
+$url = 'http://localhost:8080'
+Invoke-RestMethod "$url/health"
+Invoke-RestMethod "$url/incidents" -Method Post -ContentType application/json -InFile examples/create_incident.json
+$body = @{ id = "diag-$([guid]::NewGuid())"; incident_id = 'inc-002' } | ConvertTo-Json
+$job = Invoke-RestMethod "$url/diagnoses" -Method Post -ContentType application/json -Body $body
+Invoke-RestMethod "$url/diagnoses/$($job.id)"
+```
+
+如果需要 Redis 模式，先准备 MySQL 和 Redis。在仓库根目录打开 MySQL 客户端，依次执行：
 
 ```sql
 SOURCE migrations/001_core.up.sql
@@ -60,23 +84,14 @@ SOURCE migrations/seed.sql
 $env:STORAGE = 'mysql'
 $env:QUEUE_BACKEND = 'redis'
 $env:MYSQL_PASSWORD = Read-Host '本地 MySQL 密码'
-$env:REDIS_ADDR = '127.0.0.1:6379'
 go run ./cmd/server
 ```
 
-连接地址、用户名、Stream 和容量等配置见 [.env.example](.env.example)。Redis 应使用专用 Stream，建议开启持久化。需要真实模型分析时设置 DIAGNOSIS_PROVIDER=deepseek 和 DEEPSEEK_API_KEY，提交时提供 log_text。
+种子数据已包含事件 `inc-002`，可以跳过创建事件，直接提交诊断。其他连接参数见 [.env.example](.env.example)。DeepSeek 的配置和日志示例见 [演示指南](docs/demo.md)。
 
-在另一个终端用种子事故发起诊断。内存模式需要先 [创建事故](examples/create_incident.json)。
+## 性能对照
 
-```powershell
-$body = @{ id = "demo-$([guid]::NewGuid())"; incident_id = 'inc-002' } | ConvertTo-Json
-$job = Invoke-RestMethod http://localhost:8080/diagnoses -Method Post -ContentType application/json -Body $body
-Invoke-RestMethod "http://localhost:8080/diagnoses/$($job.id)"
-```
-
-## 实测结果与取舍
-
-历史实验使用 Windows amd64、Go 1.27.1、MySQL 8.4、Redis 7.4。2 个 Worker、固定 10 ms 模拟诊断、1 KiB 输入，每轮 100 请求、最多 16 并发，每配置 3 轮。下列区间为每轮结果的最小与最大，样本采集于 Lua 收尾前。
+本机短突发测试使用 MySQL 8.4、Redis 7.4、两个 Worker 和固定 10 ms 的模拟分析。每轮提交 100 个请求，最多 16 并发，每组重复三轮。数据采集于 Lua 清理改动前。
 
 | 配置 | 每轮完成数 | 完成/秒 | 终态观测 p95 |
 | --- | ---: | ---: | ---: |
@@ -84,16 +99,15 @@ Invoke-RestMethod "http://localhost:8080/diagnoses/$($job.id)"
 | Redis，同容量 12 | 39–40 | 26.6–29.4 | 1,092–1,214 ms |
 | Redis，原生容量 1000 | 100 | 29.6–34.3 | 1,635–1,871 ms |
 
-同容量时 Channel 完成速率较高。Redis 承担了额外的数据库事务和网络往返，原生容量也允许更多请求排队。完成速率包含排空，延迟含轮询等待。这些数据描述本机短突发实验。历史外层命令退出码 1 的排查及未验证边界见 [工程记录](docs/engineering/queue-results.md)。
+同容量下，Channel 的完成速率更高。Redis 使用原生容量时接下了全部请求，等待时间也更长。完成速率包含排空时间，终态延迟包含查询等待。[完整实验记录](docs/engineering/queue-results.md)
 
-## 验证与工程文档
+## 测试与文档
 
 ```powershell
 go test ./...
 go vet ./...
 ```
 
-- [入门理解版](docs/engineering/queue-intro.md) 和 [面试深入版](docs/engineering/queue-interview.md)
-- [性能与真实依赖测试复现](docs/engineering/queue-reproduce.md)
-- [阶段验证、测试范围及原始数据](docs/engineering/queue-results.md)
-- [日志诊断演示](docs/demo.md)
+- [本地演示与 DeepSeek 配置](docs/demo.md)
+- [双队列流程](docs/engineering/queue-intro.md) · [可靠队列实现细节](docs/engineering/queue-interview.md)
+- [集成测试与压测复现](docs/engineering/queue-reproduce.md) · [实验数据和验证范围](docs/engineering/queue-results.md)

@@ -1,0 +1,12 @@
+goos: windows
+goarch: amd64
+pkg: github.com/voyavivirel4916/AIOps-Copilot/internal/executor
+cpu: AMD Ryzen 7 8845H w/ Radeon 780M Graphics
+BenchmarkChannel/zero-16         	 4327058	       270.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkChannel/zero-16         	 4221483	       278.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkChannel/zero-16         	 4746168	       251.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkChannel/10ms-16         	     232	   5156571 ns/op	       0 B/op	       0 allocs/op
+BenchmarkChannel/10ms-16         	     231	   5167376 ns/op	       1 B/op	       0 allocs/op
+BenchmarkChannel/10ms-16         	     232	   5142588 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/voyavivirel4916/AIOps-Copilot/internal/executor	10.658s

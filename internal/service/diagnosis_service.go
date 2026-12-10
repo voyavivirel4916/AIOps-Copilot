@@ -20,6 +20,7 @@ type DiagnosisService struct {
 	executor        *executor.DiagnosisExecutor
 	analyzer        diagnostic.Analyzer
 	analysisTimeout time.Duration
+	accept          func(context.Context, domain.Diagnosis) (bool, error)
 }
 
 func NewDiagnosisService(
@@ -46,6 +47,11 @@ func NewDiagnosisServiceWithAnalyzer(
 	return svc
 }
 
+func NewReliableDiagnosisService(incidents domain.IncidentRepository, diagnoses domain.DiagnosisRepository, analyzer diagnostic.Analyzer, accept func(context.Context, domain.Diagnosis) (bool, error)) *DiagnosisService {
+	svc := NewDiagnosisServiceWithAnalyzer(incidents, diagnoses, nil, analyzer)
+	svc.accept = accept
+	return svc
+}
 func (s *DiagnosisService) CreateDiagnosis(id, incidentID string) (domain.Diagnosis, error) {
 	return s.CreateDiagnosisWithLog(id, incidentID, "")
 }
@@ -89,7 +95,14 @@ func (s *DiagnosisService) CreateDiagnosisWithLog(
 	}
 
 	d.LogText = logText
-	created, err := s.diagnosisRepo.CreateIfAbsent(d)
+	var created bool
+	if s.accept != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		created, err = s.accept(ctx, d)
+	} else {
+		created, err = s.diagnosisRepo.CreateIfAbsent(d)
+	}
 	if err != nil {
 		return domain.Diagnosis{}, domain.DependencyError{
 			Dependency: "diagnosis repository",
@@ -101,6 +114,9 @@ func (s *DiagnosisService) CreateDiagnosisWithLog(
 			fmt.Errorf("diagnosis %s: %w", id, domain.ErrConflict)
 	}
 
+	if s.accept != nil {
+		return d, nil
+	}
 	job := executor.DiagnosisJob{
 		ID: id,
 		Run: func(ctx context.Context) (string, error) {
@@ -202,25 +218,9 @@ func (s *DiagnosisService) runDiagnosis(ctx context.Context, id string) (string,
 	}
 
 	// The legacy mode provides a fixed result when no analyzer is configured.
-	result := "database connection timeout"
-	if s.analyzer != nil {
-		analysisCtx, cancel := context.WithTimeout(ctx, s.analysisTimeout)
-		defer cancel()
-		report, err := s.analyzer.Analyze(analysisCtx, d.LogText)
-		if err == nil {
-			err = analysisCtx.Err()
-		}
-		if err != nil {
-			return "", fmt.Errorf("analyze diagnosis %s: %w", id, err)
-		}
-		if err := report.Validate(d.LogText); err != nil {
-			return "", fmt.Errorf("validate diagnosis %s: %w", id, err)
-		}
-		encoded, err := json.Marshal(report)
-		if err != nil {
-			return "", err
-		}
-		result = string(encoded)
+	result, err := s.Analyze(ctx, d.LogText)
+	if err != nil {
+		return "", err
 	}
 
 	if !d.Complete(result) {
@@ -233,6 +233,31 @@ func (s *DiagnosisService) runDiagnosis(ctx context.Context, id string) (string,
 			Dependency: "diagnosis repository",
 			Err:        err,
 		}
+	}
+
+	return result, nil
+}
+
+func (s *DiagnosisService) Analyze(ctx context.Context, logText string) (string, error) {
+	result := "database connection timeout"
+	if s.analyzer != nil {
+		analysisCtx, cancel := context.WithTimeout(ctx, s.analysisTimeout)
+		defer cancel()
+		report, err := s.analyzer.Analyze(analysisCtx, logText)
+		if err == nil {
+			err = analysisCtx.Err()
+		}
+		if err != nil {
+			return "", fmt.Errorf("analyze diagnosis: %w", err)
+		}
+		if err := report.Validate(logText); err != nil {
+			return "", fmt.Errorf("validate diagnosis: %w", err)
+		}
+		encoded, err := json.Marshal(report)
+		if err != nil {
+			return "", err
+		}
+		result = string(encoded)
 	}
 
 	return result, nil

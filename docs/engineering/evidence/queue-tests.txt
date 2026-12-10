@@ -1,0 +1,325 @@
+?   	github.com/voyavivirel4916/AIOps-Copilot/cmd/server	[no test files]
+?   	github.com/voyavivirel4916/AIOps-Copilot/internal/config	[no test files]
+=== RUN   TestDeepSeekAnalyze
+=== RUN   TestDeepSeekAnalyze/valid
+=== RUN   TestDeepSeekAnalyze/insufficient
+=== RUN   TestDeepSeekAnalyze/invented_evidence
+=== RUN   TestDeepSeekAnalyze/missing_fields
+=== RUN   TestDeepSeekAnalyze/invalid_JSON
+=== RUN   TestDeepSeekAnalyze/truncated
+=== RUN   TestDeepSeekAnalyze/rate_limited
+--- PASS: TestDeepSeekAnalyze (0.01s)
+    --- PASS: TestDeepSeekAnalyze/valid (0.01s)
+    --- PASS: TestDeepSeekAnalyze/insufficient (0.00s)
+    --- PASS: TestDeepSeekAnalyze/invented_evidence (0.00s)
+    --- PASS: TestDeepSeekAnalyze/missing_fields (0.00s)
+    --- PASS: TestDeepSeekAnalyze/invalid_JSON (0.00s)
+    --- PASS: TestDeepSeekAnalyze/truncated (0.00s)
+    --- PASS: TestDeepSeekAnalyze/rate_limited (0.00s)
+=== RUN   TestDeepSeekTimeout
+--- PASS: TestDeepSeekTimeout (0.20s)
+PASS
+ok  	github.com/voyavivirel4916/AIOps-Copilot/internal/diagnostic	2.258s
+=== RUN   TestDiagnosisStatusJSON
+--- PASS: TestDiagnosisStatusJSON (0.00s)
+=== RUN   TestDiagnosisStatusJSONUnmarshal
+--- PASS: TestDiagnosisStatusJSONUnmarshal (0.00s)
+=== RUN   TestRestoreDiagnosis
+--- PASS: TestRestoreDiagnosis (0.00s)
+=== RUN   TestNewDiagnosis
+--- PASS: TestNewDiagnosis (0.00s)
+=== RUN   TestNewDiagnosisInvalidInput
+=== RUN   TestNewDiagnosisInvalidInput/empty_diagnosis_id
+=== RUN   TestNewDiagnosisInvalidInput/empty_incident_id
+=== RUN   TestNewDiagnosisInvalidInput/both_ids_empty
+--- PASS: TestNewDiagnosisInvalidInput (0.00s)
+    --- PASS: TestNewDiagnosisInvalidInput/empty_diagnosis_id (0.00s)
+    --- PASS: TestNewDiagnosisInvalidInput/empty_incident_id (0.00s)
+    --- PASS: TestNewDiagnosisInvalidInput/both_ids_empty (0.00s)
+=== RUN   TestDiagnosisStart
+--- PASS: TestDiagnosisStart (0.00s)
+=== RUN   TestDiagnosisStartFromInvalidStatus
+=== RUN   TestDiagnosisStartFromInvalidStatus/running_diagnosis_cannot_start_again
+=== RUN   TestDiagnosisStartFromInvalidStatus/completed_diagnosis_cannot_start_again
+=== RUN   TestDiagnosisStartFromInvalidStatus/failed_diagnosis_cannot_start_again
+=== RUN   TestDiagnosisStartFromInvalidStatus/unknown_diagnosis_status_cannot_start
+--- PASS: TestDiagnosisStartFromInvalidStatus (0.00s)
+    --- PASS: TestDiagnosisStartFromInvalidStatus/running_diagnosis_cannot_start_again (0.00s)
+    --- PASS: TestDiagnosisStartFromInvalidStatus/completed_diagnosis_cannot_start_again (0.00s)
+    --- PASS: TestDiagnosisStartFromInvalidStatus/failed_diagnosis_cannot_start_again (0.00s)
+    --- PASS: TestDiagnosisStartFromInvalidStatus/unknown_diagnosis_status_cannot_start (0.00s)
+=== RUN   TestDiagnosisComplete
+--- PASS: TestDiagnosisComplete (0.00s)
+=== RUN   TestDiagnosisCompleteWithEmptyResult
+--- PASS: TestDiagnosisCompleteWithEmptyResult (0.00s)
+PASS
+ok  	github.com/voyavivirel4916/AIOps-Copilot/internal/domain	0.827s
+=== RUN   TestDiagnosisExecutorRunsJob
+--- PASS: TestDiagnosisExecutorRunsJob (0.00s)
+=== RUN   TestDiagnosisExecutorCancelDoesNotComplete
+--- PASS: TestDiagnosisExecutorCancelDoesNotComplete (0.00s)
+=== RUN   TestDiagnosisExecutorTimeout
+--- PASS: TestDiagnosisExecutorTimeout (0.05s)
+=== RUN   TestDiagnosisExecutorQueueFull
+--- PASS: TestDiagnosisExecutorQueueFull (0.00s)
+=== RUN   TestDiagnosisExecutorRejectsSubmitAfterStop
+--- PASS: TestDiagnosisExecutorRejectsSubmitAfterStop (0.00s)
+=== RUN   TestDiagnosisExecutorLimitsConcurrentWorkers
+--- PASS: TestDiagnosisExecutorLimitsConcurrentWorkers (0.00s)
+=== RUN   TestRaceDemo
+--- PASS: TestRaceDemo (0.00s)
+PASS
+ok  	github.com/voyavivirel4916/AIOps-Copilot/internal/executor	0.765s
+=== RUN   TestBusinessHandlersRejectInvalidJSONAndMissingFields
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.NewRouter.func1 (4 handlers)
+[GIN-debug] POST   /incidents                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*IncidentHandler).Create-fm (4 handlers)
+[GIN-debug] POST   /diagnoses                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Create-fm (4 handlers)
+[GIN-debug] GET    /diagnoses/:id            --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Get-fm (4 handlers)
+=== RUN   TestBusinessHandlersRejectInvalidJSONAndMissingFields/incident_invalid_JSON
+2026/12/10 10:19:35 bind incident request failed: unexpected EOF
+2026/12/10 10:19:35 INFO http request request_id=e223b9a9ba7db6b826ba23e20fa8c897 method=POST path=/incidents status=400 latency=27.6573ms error_code=invalid_request
+=== RUN   TestBusinessHandlersRejectInvalidJSONAndMissingFields/incident_missing_fields
+2026/12/10 10:19:35 bind incident request failed: Key: 'createIncidentRequest.ServiceID' Error:Field validation for 'ServiceID' failed on the 'required' tag
+Key: 'createIncidentRequest.Title' Error:Field validation for 'Title' failed on the 'required' tag
+2026/12/10 10:19:35 INFO http request request_id=eb8f492935862f8d96e6308fb12b6b41 method=POST path=/incidents status=400 latency=611.3µs error_code=invalid_request
+=== RUN   TestBusinessHandlersRejectInvalidJSONAndMissingFields/diagnosis_invalid_JSON
+2026/12/10 10:19:35 INFO http request request_id=1f19cb6150c67403b5705448308e0644 method=POST path=/diagnoses status=400 latency=0s error_code=invalid_request
+=== RUN   TestBusinessHandlersRejectInvalidJSONAndMissingFields/diagnosis_missing_fields
+2026/12/10 10:19:35 INFO http request request_id=4fd1ef63467114111539e63ddb71e461 method=POST path=/diagnoses status=400 latency=0s error_code=invalid_request
+--- PASS: TestBusinessHandlersRejectInvalidJSONAndMissingFields (0.03s)
+    --- PASS: TestBusinessHandlersRejectInvalidJSONAndMissingFields/incident_invalid_JSON (0.03s)
+    --- PASS: TestBusinessHandlersRejectInvalidJSONAndMissingFields/incident_missing_fields (0.00s)
+    --- PASS: TestBusinessHandlersRejectInvalidJSONAndMissingFields/diagnosis_invalid_JSON (0.00s)
+    --- PASS: TestBusinessHandlersRejectInvalidJSONAndMissingFields/diagnosis_missing_fields (0.00s)
+=== RUN   TestBusinessHandlersReturnNotFound
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.NewRouter.func1 (4 handlers)
+[GIN-debug] POST   /incidents                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*IncidentHandler).Create-fm (4 handlers)
+[GIN-debug] POST   /diagnoses                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Create-fm (4 handlers)
+[GIN-debug] GET    /diagnoses/:id            --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Get-fm (4 handlers)
+=== RUN   TestBusinessHandlersReturnNotFound/diagnosis_incident_does_not_exist
+2026/12/10 10:19:35 INFO http request request_id=445bac0a50e23e724a3b83a0b2010ff4 method=POST path=/diagnoses status=404 latency=0s error_code=not_found
+=== RUN   TestBusinessHandlersReturnNotFound/diagnosis_does_not_exist
+2026/12/10 10:19:35 INFO http request request_id=6adef99d691fbc07ed2d2308a0ce9324 method=GET path=/diagnoses/missing status=404 latency=0s error_code=not_found
+--- PASS: TestBusinessHandlersReturnNotFound (0.00s)
+    --- PASS: TestBusinessHandlersReturnNotFound/diagnosis_incident_does_not_exist (0.00s)
+    --- PASS: TestBusinessHandlersReturnNotFound/diagnosis_does_not_exist (0.00s)
+=== RUN   TestBusinessHandlersReturnConflictForDuplicateCreation
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.NewRouter.func1 (4 handlers)
+[GIN-debug] POST   /incidents                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*IncidentHandler).Create-fm (4 handlers)
+[GIN-debug] POST   /diagnoses                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Create-fm (4 handlers)
+[GIN-debug] GET    /diagnoses/:id            --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Get-fm (4 handlers)
+2026/12/10 10:19:35 INFO http request request_id=977d38a1fa8fef4c6cc475ae1c0d3c08 method=POST path=/incidents status=201 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=b201a5d5e22c0915fd4b8de8d274c8d5 method=POST path=/incidents status=409 latency=538.6µs error_code=conflict
+2026/12/10 10:19:35 INFO http request request_id=10722cdfa672c14a850839e8dede6013 method=POST path=/diagnoses status=202 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=4020ce74bc0f25f92977adef1c6e3290 method=POST path=/diagnoses status=409 latency=0s error_code=conflict
+--- PASS: TestBusinessHandlersReturnConflictForDuplicateCreation (0.00s)
+=== RUN   TestBusinessHandlersCreateIncidentAndCompleteDiagnosis
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.NewRouter.func1 (4 handlers)
+[GIN-debug] POST   /incidents                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*IncidentHandler).Create-fm (4 handlers)
+[GIN-debug] POST   /diagnoses                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Create-fm (4 handlers)
+[GIN-debug] GET    /diagnoses/:id            --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Get-fm (4 handlers)
+2026/12/10 10:19:35 INFO http request request_id=a6ae8712f41791d2bedb53511bedc90a method=POST path=/incidents status=201 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=9e8888012dffbfa42193671f1e529eaa method=POST path=/diagnoses status=202 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=e8da51b0c5c01239d99d5568f9bbfa07 method=GET path=/diagnoses/diag-001 status=200 latency=0s error_code=""
+--- PASS: TestBusinessHandlersCreateIncidentAndCompleteDiagnosis (0.00s)
+=== RUN   TestLogDiagnosisRequiresConfiguredAnalyzer
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.NewRouter.func1 (4 handlers)
+[GIN-debug] POST   /incidents                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*IncidentHandler).Create-fm (4 handlers)
+[GIN-debug] POST   /diagnoses                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Create-fm (4 handlers)
+[GIN-debug] GET    /diagnoses/:id            --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Get-fm (4 handlers)
+2026/12/10 10:19:35 INFO http request request_id=4b27490a22fa4a990bc77ceb1386c4ec method=POST path=/incidents status=201 latency=0s error_code=""
+2026/12/10 10:19:35 dependency error: dependency diagnosis analyzer failed
+2026/12/10 10:19:35 INFO http request request_id=1d47e534b22595c10e6f7554426132b1 method=POST path=/diagnoses status=500 latency=0s error_code=internal_error
+--- PASS: TestLogDiagnosisRequiresConfiguredAnalyzer (0.00s)
+=== RUN   TestWriteError
+=== RUN   TestWriteError/validation_error
+=== RUN   TestWriteError/not_found
+=== RUN   TestWriteError/conflict
+=== RUN   TestWriteError/dependency_failure
+2026/12/10 10:19:35 dependency error: dependency incident repository failed
+=== RUN   TestWriteError/unknown_error
+2026/12/10 10:19:35 unexpected error: something unexpected
+--- PASS: TestWriteError (0.00s)
+    --- PASS: TestWriteError/validation_error (0.00s)
+    --- PASS: TestWriteError/not_found (0.00s)
+    --- PASS: TestWriteError/conflict (0.00s)
+    --- PASS: TestWriteError/dependency_failure (0.00s)
+    --- PASS: TestWriteError/unknown_error (0.00s)
+=== RUN   TestWriteErrorDoesNotLeakDependencyDetails
+2026/12/10 10:19:35 dependency error: dependency incident repository failed
+--- PASS: TestWriteErrorDoesNotLeakDependencyDetails (0.00s)
+=== RUN   TestHealthRoute
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.NewRouter.func1 (4 handlers)
+[GIN-debug] POST   /incidents                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*IncidentHandler).Create-fm (4 handlers)
+[GIN-debug] POST   /diagnoses                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Create-fm (4 handlers)
+[GIN-debug] GET    /diagnoses/:id            --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Get-fm (4 handlers)
+2026/12/10 10:19:35 INFO http request request_id=8d3c9fb62a7218629f74d947b3611a9c method=GET path=/health status=200 latency=0s error_code=""
+--- PASS: TestHealthRoute (0.00s)
+=== RUN   TestHTTPLogDiagnosisLifecycle
+=== RUN   TestHTTPLogDiagnosisLifecycle/valid_report
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.NewRouter.func1 (4 handlers)
+[GIN-debug] POST   /incidents                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*IncidentHandler).Create-fm (4 handlers)
+[GIN-debug] POST   /diagnoses                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Create-fm (4 handlers)
+[GIN-debug] GET    /diagnoses/:id            --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Get-fm (4 handlers)
+2026/12/10 10:19:35 INFO http request request_id=2b99546f78ee362e09f7c7a3eb36689f method=POST path=/incidents status=201 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=3a074c06016ddf333e0089c706f309b3 method=POST path=/diagnoses status=400 latency=0s error_code=validation_error
+2026/12/10 10:19:35 INFO http request request_id=f0b3e3b40fcae4edcbf46f1df558a016 method=POST path=/diagnoses status=202 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=e6c60b8e65b22b911369b5a8120252f7 method=GET path=/diagnoses/diag-log status=200 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=1bdceb692c35e2c942460790a223ed15 method=GET path=/diagnoses/diag-log status=200 latency=0s error_code=""
+    log_diagnosis_test.go:85: GET returned HTTP 200, diagnosis status=completed, report=map[evidence:[i/o timeout] next_checks:[检查连接] possible_causes:[网络问题] summary:连接超时]
+=== RUN   TestHTTPLogDiagnosisLifecycle/insufficient_information
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.NewRouter.func1 (4 handlers)
+[GIN-debug] POST   /incidents                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*IncidentHandler).Create-fm (4 handlers)
+[GIN-debug] POST   /diagnoses                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Create-fm (4 handlers)
+[GIN-debug] GET    /diagnoses/:id            --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Get-fm (4 handlers)
+2026/12/10 10:19:35 INFO http request request_id=783e28ed8c9d4e1f4e99e082b83a3080 method=POST path=/incidents status=201 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=f665dd14974299b4d6e1842444ab02a5 method=POST path=/diagnoses status=400 latency=0s error_code=validation_error
+2026/12/10 10:19:35 INFO http request request_id=f68bf75c3d679fc73b548b3cae0104b2 method=POST path=/diagnoses status=202 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=6659c09c84ef118390659a0b5c54ff43 method=GET path=/diagnoses/diag-log status=200 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=a0df4364083040dd1c61a804864870d9 method=GET path=/diagnoses/diag-log status=200 latency=0s error_code=""
+    log_diagnosis_test.go:85: GET returned HTTP 200, diagnosis status=completed, report=map[evidence:[service=order-api] next_checks:[补充日志] possible_causes:[] summary:信息不足]
+=== RUN   TestHTTPLogDiagnosisLifecycle/upstream_failure
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.NewRouter.func1 (4 handlers)
+[GIN-debug] POST   /incidents                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*IncidentHandler).Create-fm (4 handlers)
+[GIN-debug] POST   /diagnoses                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Create-fm (4 handlers)
+[GIN-debug] GET    /diagnoses/:id            --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Get-fm (4 handlers)
+2026/12/10 10:19:35 INFO http request request_id=0891aee7033375254e2aeed858eb751c method=POST path=/incidents status=201 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=c737cc52315fa810edbe266ce7f4e418 method=POST path=/diagnoses status=400 latency=0s error_code=validation_error
+2026/12/10 10:19:35 INFO http request request_id=b1103dd205ab86965e95556ef3cc1676 method=POST path=/diagnoses status=202 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=b767833e3b3bc89e711fb7bdfc8e52d9 method=GET path=/diagnoses/diag-log status=200 latency=0s error_code=""
+2026/12/10 10:19:35 diagnosis diag-log execution failed: analyze diagnosis: upstream unavailable
+2026/12/10 10:19:35 INFO http request request_id=27f8a39d00149fbbd267b98d01274836 method=GET path=/diagnoses/diag-log status=200 latency=0s error_code=""
+    log_diagnosis_test.go:85: GET returned HTTP 200, diagnosis status=failed, report=<nil>
+=== RUN   TestHTTPLogDiagnosisLifecycle/invented_evidence
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.NewRouter.func1 (4 handlers)
+[GIN-debug] POST   /incidents                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*IncidentHandler).Create-fm (4 handlers)
+[GIN-debug] POST   /diagnoses                --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Create-fm (4 handlers)
+[GIN-debug] GET    /diagnoses/:id            --> github.com/voyavivirel4916/AIOps-Copilot/internal/http.(*DiagnosisHandler).Get-fm (4 handlers)
+2026/12/10 10:19:35 INFO http request request_id=bf1076fccacf42095a70d5f2e7165b38 method=POST path=/incidents status=201 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=b600fed27385305a24f6a676928baebb method=POST path=/diagnoses status=400 latency=0s error_code=validation_error
+2026/12/10 10:19:35 INFO http request request_id=ed966e2b8150bca04e62118277620c2e method=POST path=/diagnoses status=202 latency=0s error_code=""
+2026/12/10 10:19:35 INFO http request request_id=bc597a249893c8d648789060f0c42c40 method=GET path=/diagnoses/diag-log status=200 latency=0s error_code=""
+2026/12/10 10:19:35 diagnosis diag-log execution failed: validate diagnosis: diagnosis evidence does not occur in input log
+2026/12/10 10:19:35 INFO http request request_id=df4e53ecd751d7054d245037954363e1 method=GET path=/diagnoses/diag-log status=200 latency=0s error_code=""
+    log_diagnosis_test.go:85: GET returned HTTP 200, diagnosis status=failed, report=<nil>
+--- PASS: TestHTTPLogDiagnosisLifecycle (0.01s)
+    --- PASS: TestHTTPLogDiagnosisLifecycle/valid_report (0.00s)
+    --- PASS: TestHTTPLogDiagnosisLifecycle/insufficient_information (0.00s)
+    --- PASS: TestHTTPLogDiagnosisLifecycle/upstream_failure (0.00s)
+    --- PASS: TestHTTPLogDiagnosisLifecycle/invented_evidence (0.00s)
+PASS
+ok  	github.com/voyavivirel4916/AIOps-Copilot/internal/http	0.384s
+=== RUN   TestReliableQueue
+2026/12/10 10:19:37 WARN invalid diagnosis message message_id=1796869177128-0
+2026/12/10 10:19:39 WARN queue read failed error=EOF
+2026/12/10 10:19:39 WARN queue read failed error=EOF
+--- PASS: TestReliableQueue (3.17s)
+PASS
+ok  	github.com/voyavivirel4916/AIOps-Copilot/internal/queue	4.932s
+=== RUN   TestDiagnosisSaveAndUpdate
+--- PASS: TestDiagnosisSaveAndUpdate (0.00s)
+=== RUN   TestMemoryDiagnosisRepositoryCreateIfAbsentIsAtomic
+--- PASS: TestMemoryDiagnosisRepositoryCreateIfAbsentIsAtomic (0.00s)
+=== RUN   TestNewMemoryIncidentRepositoryInitializesData
+--- PASS: TestNewMemoryIncidentRepositoryInitializesData (0.00s)
+=== RUN   TestNewMemoryIncidentRepositoryCanSave
+--- PASS: TestNewMemoryIncidentRepositoryCanSave (0.00s)
+=== RUN   TestMemoryIncidentRepositorySaveAndFind
+--- PASS: TestMemoryIncidentRepositorySaveAndFind (0.00s)
+=== RUN   TestMemoryIncidentRepositoryFindMissing
+--- PASS: TestMemoryIncidentRepositoryFindMissing (0.00s)
+=== RUN   TestMemoryIncidentRepositoryCreateIfAbsentIsAtomic
+--- PASS: TestMemoryIncidentRepositoryCreateIfAbsentIsAtomic (0.00s)
+=== RUN   TestMySQLDiagnosisRoundTrip
+    mysql_diagnosis_repository_test.go:13: set AIOPS_TEST_MYSQL_PASSWORD to run isolated MySQL tests
+--- SKIP: TestMySQLDiagnosisRoundTrip (0.00s)
+=== RUN   TestMySQLIncidentLookup
+    mysql_incident_repository_test.go:16: set AIOPS_TEST_MYSQL_PASSWORD to run isolated MySQL tests
+--- SKIP: TestMySQLIncidentLookup (0.00s)
+=== RUN   TestMySQLIncidentCreateIfAbsent
+    mysql_incident_repository_test.go:31: set AIOPS_TEST_MYSQL_PASSWORD to run isolated MySQL tests
+--- SKIP: TestMySQLIncidentCreateIfAbsent (0.00s)
+=== RUN   TestMySQLCrashChild
+    mysql_recovery_test.go:23: subprocess helper
+--- SKIP: TestMySQLCrashChild (0.00s)
+=== RUN   TestMySQLCrashRecovery
+    mysql_recovery_test.go:81: set AIOPS_TEST_MYSQL_PASSWORD to run isolated MySQL tests
+--- SKIP: TestMySQLCrashRecovery (0.00s)
+PASS
+ok  	github.com/voyavivirel4916/AIOps-Copilot/internal/repository	1.502s
+=== RUN   TestDiagnosisModelTimeoutIsSavedAsFailed
+2026/12/10 10:19:36 diagnosis diag-timeout execution failed: analyze diagnosis: context deadline exceeded
+    diagnosis_model_test.go:41: after model deadline: stored status=failed result=""
+--- PASS: TestDiagnosisModelTimeoutIsSavedAsFailed (0.04s)
+=== RUN   TestCreateDiagnosisRequiresExistingIncident
+--- PASS: TestCreateDiagnosisRequiresExistingIncident (0.00s)
+=== RUN   TestRunDiagnosisSavesResult
+--- PASS: TestRunDiagnosisSavesResult (0.00s)
+=== RUN   TestCreateDiagnosisMarksFailedWhenExecutorQueueIsFull
+--- PASS: TestCreateDiagnosisMarksFailedWhenExecutorQueueIsFull (0.00s)
+=== RUN   TestCreateDiagnosisRunsAsExecutorJob
+--- PASS: TestCreateDiagnosisRunsAsExecutorJob (0.00s)
+=== RUN   TestCreateDiagnosisMarksFailedWhenExecutorIsStopped
+--- PASS: TestCreateDiagnosisMarksFailedWhenExecutorIsStopped (0.00s)
+=== RUN   TestGetIncidentSuccess
+--- PASS: TestGetIncidentSuccess (0.00s)
+=== RUN   TestGetIncidentEmptyID
+--- PASS: TestGetIncidentEmptyID (0.00s)
+=== RUN   TestGetIncidentNotFound
+--- PASS: TestGetIncidentNotFound (0.00s)
+=== RUN   TestCreateIncidentSuccess
+--- PASS: TestCreateIncidentSuccess (0.00s)
+=== RUN   TestCreateIncidentConflict
+--- PASS: TestCreateIncidentConflict (0.00s)
+=== RUN   TestCreateIncidentDependencyFailure
+--- PASS: TestCreateIncidentDependencyFailure (0.00s)
+=== RUN   TestCreateIncidentValidation
+=== RUN   TestCreateIncidentValidation/empty_id
+=== RUN   TestCreateIncidentValidation/empty_title
+--- PASS: TestCreateIncidentValidation (0.00s)
+    --- PASS: TestCreateIncidentValidation/empty_id (0.00s)
+    --- PASS: TestCreateIncidentValidation/empty_title (0.00s)
+=== RUN   TestCreateDiagnosisIncidentLookupFailure
+--- PASS: TestCreateDiagnosisIncidentLookupFailure (0.00s)
+PASS
+ok  	github.com/voyavivirel4916/AIOps-Copilot/internal/service	1.037s

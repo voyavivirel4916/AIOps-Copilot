@@ -326,3 +326,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File examples/day4_demo.ps1 -Insu
 powershell -NoProfile -ExecutionPolicy Bypass -File examples/start_deepseek.ps1
 
 脚本使用本机 root、127.0.0.1:3306、aiops_copilot 与 8081，按需提示密码和 Key，结束时清除子 PowerShell 的凭据环境变量。先应用 002 迁移并停止同库旧实例。
+
+## 可靠任务队列和性能复现
+
+- [入门理解版](docs/engineering/queue-intro.md)
+- [面试深入版](docs/engineering/queue-interview.md)
+- [运行与压测复现](docs/engineering/queue-reproduce.md)
+- [实施与实测记录](docs/engineering/queue-results.md)

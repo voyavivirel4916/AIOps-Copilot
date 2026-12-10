@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/voyavivirel4916/AIOps-Copilot/internal/domain"
+	"github.com/voyavivirel4916/AIOps-Copilot/internal/executor"
 )
 
 type errorResponse struct {
@@ -89,6 +90,10 @@ func writeGinError(c *gin.Context, err error) {
 	var dependencyErr domain.DependencyError
 
 	switch {
+	case errors.Is(err, executor.ErrQueueFull):
+		c.Header("Retry-After", "1")
+		c.Set("error_code", "queue_full")
+		c.JSON(stdhttp.StatusServiceUnavailable, errorResponse{Code: "queue_full", Message: "diagnosis queue is full"})
 	case errors.As(err, &validationErr):
 		c.Set("error_code", "validation_error")
 		c.JSON(

@@ -2,16 +2,21 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"github.com/go-sql-driver/mysql"
+	"github.com/redis/go-redis/v9"
 	"github.com/voyavivirel4916/AIOps-Copilot/internal/diagnostic"
 	"github.com/voyavivirel4916/AIOps-Copilot/internal/domain"
+	"github.com/voyavivirel4916/AIOps-Copilot/internal/queue"
 	"log/slog"
 	"net"
 	stdhttp "net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/voyavivirel4916/AIOps-Copilot/internal/config"
@@ -34,9 +39,23 @@ func main() {
 		os.Exit(1)
 	}
 	defer listener.Close()
+	backend := os.Getenv("QUEUE_BACKEND")
+	reliable := backend == "redis"
+	if (backend != "" && backend != "channel" && !reliable) || (reliable && cfg.Storage != "mysql") {
+		slog.Error("QUEUE_BACKEND must be channel or redis; redis requires STORAGE=mysql")
+		os.Exit(1)
+	}
+	var dbForQueue *sql.DB
 	var analyzer diagnostic.Analyzer
 	switch cfg.DiagnosisProvider {
 	case "simulated":
+	case "benchmark":
+		delay, err := time.ParseDuration(os.Getenv("SIMULATED_DELAY"))
+		if err != nil || delay < 0 {
+			slog.Error("invalid SIMULATED_DELAY")
+			os.Exit(1)
+		}
+		analyzer = simulatedAnalyzer{delay}
 	case "deepseek":
 		client, err := diagnostic.NewDeepSeek(cfg.DeepSeekAPIKey)
 		if err != nil {
@@ -92,15 +111,18 @@ func main() {
 		incidentRepository = repository.NewMySQLIncidentRepository(db)
 		mysqlDiagnoses := repository.NewMySQLDiagnosisRepository(db)
 		// Single-instance startup: previous pending/running jobs have lost their executor.
-		recoveryCtx, recoveryCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		recovered, err := mysqlDiagnoses.FailInterrupted(recoveryCtx)
-		recoveryCancel()
-		if err != nil {
-			db.Close()
-			slog.Error("interrupted diagnosis recovery failed", "error", err)
-			os.Exit(1)
+		dbForQueue = db
+		if !reliable {
+			recoveryCtx, recoveryCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			recovered, err := mysqlDiagnoses.FailInterrupted(recoveryCtx)
+			recoveryCancel()
+			if err != nil {
+				db.Close()
+				slog.Error("interrupted diagnosis recovery failed", "error", err)
+				os.Exit(1)
+			}
+			slog.Info("interrupted diagnoses marked failed", "count", recovered)
 		}
-		slog.Info("interrupted diagnoses marked failed", "count", recovered)
 		diagnosisRepository = mysqlDiagnoses
 	default:
 		slog.Error("unsupported storage", "storage", cfg.Storage)
@@ -108,14 +130,38 @@ func main() {
 	}
 	slog.Info("storage ready", "storage", cfg.Storage)
 	incidentService := service.NewIncidentService(incidentRepository)
-	diagnosisExecutor := executor.NewDiagnosisExecutor(10, 2)
-	diagnosisService := service.NewDiagnosisServiceWithAnalyzer(
-		incidentRepository,
-		diagnosisRepository,
-		diagnosisExecutor,
-		analyzer,
-	)
-
+	workers := positiveEnv("DIAGNOSIS_WORKERS", 2)
+	var diagnosisService *service.DiagnosisService
+	var stopWorkers func()
+	if reliable {
+		rows, err := dbForQueue.Query("SELECT diagnosis_id FROM diagnosis_outbox LIMIT 0")
+		if err != nil {
+			slog.Error("apply migration 003", "error", err)
+			os.Exit(1)
+		}
+		rows.Close()
+		addr := os.Getenv("REDIS_ADDR")
+		if addr == "" {
+			addr = "127.0.0.1:6379"
+		}
+		key := os.Getenv("REDIS_STREAM")
+		if key == "" {
+			key = "aiops:diagnoses"
+		}
+		client := redis.NewClient(&redis.Options{Addr: addr, Password: os.Getenv("REDIS_PASSWORD"), ContextTimeoutEnabled: true})
+		defer client.Close()
+		store := queue.Store{DB: dbForQueue, Capacity: positiveEnv("DIAGNOSIS_CAPACITY", 1000)}
+		diagnosisService = service.NewReliableDiagnosisService(incidentRepository, diagnosisRepository, analyzer, store.Accept)
+		stream := queue.Stream{Store: store, Client: client, Key: key, Consumer: rand.Text(), Analyze: diagnosisService.Analyze}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { defer close(done); stream.Run(ctx, workers) }()
+		stopWorkers = func() { cancel(); <-done }
+	} else {
+		pool := executor.NewDiagnosisExecutor(positiveEnv("DIAGNOSIS_CHANNEL_SIZE", 10), workers)
+		diagnosisService = service.NewDiagnosisServiceWithAnalyzer(incidentRepository, diagnosisRepository, pool, analyzer)
+		stopWorkers = pool.Stop
+	}
 	// 创建 Gin 路由器，并注入事故与诊断业务所需的 service。
 	router := apphttp.NewRouter(incidentService, diagnosisService)
 
@@ -179,7 +225,7 @@ func main() {
 	workersDone := make(chan struct{})
 
 	go func() {
-		diagnosisExecutor.Stop()
+		stopWorkers()
 		close(workersDone)
 	}()
 
@@ -199,4 +245,30 @@ func main() {
 	}
 
 	slog.Info("service stopped")
+}
+
+func positiveEnv(name string, fallback int) int {
+	value := os.Getenv(name)
+	if value == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 1 {
+		slog.Error("configuration requires a positive integer", "name", name)
+		os.Exit(1)
+	}
+	return n
+}
+
+type simulatedAnalyzer struct{ delay time.Duration }
+
+func (a simulatedAnalyzer) Analyze(ctx context.Context, logs string) (diagnostic.Report, error) {
+	timer := time.NewTimer(a.delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return diagnostic.Report{}, ctx.Err()
+	case <-timer.C:
+		return diagnostic.Report{Summary: "simulated", PossibleCauses: []string{}, Evidence: []string{strings.TrimSpace(logs)}, NextChecks: []string{"simulated"}}, nil
+	}
 }

@@ -33,7 +33,7 @@ flowchart LR
 
 默认的 Channel 模式适合本地或单实例运行。固定数量的 Worker 从有界队列取任务，缓冲区满时返回 HTTP 503。进程退出会丢失内存中的任务队列。使用 MySQL 时，Channel 模式会在重启时把中断任务标记为失败。
 
-Redis 模式把任务和待发送记录写入同一个 MySQL 事务，这就是 Transactional Outbox。后台投递器可以补发尚未完成的任务。消费者组在实例之间分配消息，每个实例仍限制并发，MySQL 同时限制任务积压。消费者拿到执行租约后才开始分析，失败后可以按计划重试，处理结果提交后再确认消息。消息可能重复投递，同一个任务库应统一使用一种队列模式。实现细节见 [可靠队列说明](docs/engineering/queue-interview.md)。
+Redis 模式把任务和待发送记录写入同一个 MySQL 事务，这就是 Transactional Outbox。后台投递器可以补发尚未完成的任务。消费者组在实例之间分配消息，每个实例仍限制并发，MySQL 同时限制任务积压。消费者拿到执行租约后才开始分析，失败后可以按计划重试，处理结果提交后再确认消息。消息可能重复投递，同一个任务库应统一使用一种队列模式。
 
 ## 项目结构
 
@@ -109,5 +109,4 @@ go vet ./...
 ```
 
 - [本地演示与 DeepSeek 配置](docs/demo.md)
-- [双队列流程](docs/engineering/queue-intro.md) · [可靠队列实现细节](docs/engineering/queue-interview.md)
-- [集成测试与压测复现](docs/engineering/queue-reproduce.md) · [实验数据和验证范围](docs/engineering/queue-results.md)
+- [性能数据与复现步骤](docs/engineering/queue-results.md)

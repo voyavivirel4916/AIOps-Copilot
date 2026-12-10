@@ -1,24 +1,6 @@
-# 本机启动与三分钟演示
+# 本地运行与日志诊断
 
-当前交付是单实例 Go 后端，支持 MySQL 保存诊断、内存队列执行任务、DeepSeek 生成结构化日志报告。没有自动日志采集，输入来自请求中的 log_text。
-
-## 架构与数据流
-
-```mermaid
-flowchart TD
-  Client[客户端] --> Handler[HTTP Handler]
-  Handler --> Service[Service 业务流程]
-  Service --> Repo[Repository 接口]
-  Repo --> DB[(MySQL 或内存)]
-  Service --> Queue[内存有界队列]
-  Queue --> Worker[2 个 Worker]
-  Worker --> Run[Service 诊断逻辑]
-  Run --> Model[DeepSeek 适配器]
-  Model --> API[官方模型 API]
-  Run --> Repo
-```
-
-main 根据配置组装依赖。提交时先保存 pending 和日志，再入队，成功返回 202；Worker 调用 Service 保存 running、调用模型、验证报告并保存 completed/结果。执行错误会尝试保存 failed，数据库故障可能使失败状态也无法保存。GET 读取当前记录，查到就返回 200，诊断是否成功看正文 status。
+本文使用 Channel 和 MySQL 演示 DeepSeek 日志分析。日志由客户端通过 log_text 提交。Redis 模式见 [README](../README.md)。
 
 ## 环境与数据库
 
@@ -97,23 +79,6 @@ go test ./internal/http -run '^TestHTTPLogDiagnosisLifecycle$' -v -count=1
 go test ./internal/service -run '^TestDiagnosisModelTimeoutIsSavedAsFailed$' -v -count=1
 ```
 
-## 当前版本检查
-
-```powershell
-go test ./... -count=1
-go vet ./...
-```
-
-每条命令之后立即查看 $LASTEXITCODE，预期 0。没有 AIOPS_TEST_MYSQL_PASSWORD 时，真实 MySQL 测试会跳过，不能记为真库通过。真库用例使用每次新建的 aiops_test_ 随机库并清理，需要建库/删库权限。已有 Day 2/3 用户实测证据，但新增日志字段的当前真库回归仍需另行运行确认。race 检查记录见 [阶段 0](engineering/2026-12-10-phase-0.md)，不把普通测试当作 race 检查。
-
-## 三分钟讲解顺序
-
-1. 0:00–0:30，说明输入日志、输出带证据的诊断报告，展示架构图。
-2. 0:30–1:30，提交一个样例，解释 202 与 pending，展示最终报告。提前保留成功结果，API 等待时间不保证固定。
-3. 1:30–2:00，用原 ID 查询，展示重启后结果仍存在的记录。
-4. 2:00–2:30，运行不存在 ID 的 GET，用响应 request_id 对上 404 日志。
-5. 2:30–3:00，说明以下边界及 AI/本人分工。
-
 ## Channel 单实例演示的边界
 
 - 本演示使用默认 Channel 模式。重启在 Worker 启动前把 pending/running 标为 failed，不自动续跑；不能用于多个实例共享任务库。
@@ -121,4 +86,3 @@ go vet ./...
 - Redis 模式的重试与恢复方式见 [项目 README](../README.md#可靠路径)。服务未提供认证或权限控制，请在本机演示。
 - 报告验证格式、字段和原文引用，不能保证推理正确，不能据此自动执行运维操作。
 - /health 是基本存活检查，没有逐次检测数据库或模型供应商。
-- AI 编写主要实现与测试；学习者定义场景、审查行为、运行真实验收并解释边界。独立 Go 书写仍在练习。

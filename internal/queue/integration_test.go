@@ -14,6 +14,87 @@ import (
 	"github.com/voyavivirel4916/AIOps-Copilot/internal/executor"
 )
 
+func TestStreamPanic(t *testing.T) {
+	dsn := os.Getenv("AIOPS_QUEUE_TEST_DSN")
+	addr := os.Getenv("AIOPS_QUEUE_TEST_REDIS")
+	if dsn == "" || addr == "" {
+		t.Skip("requires isolated MySQL and Redis")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	client := redis.NewClient(&redis.Options{Addr: addr})
+	defer client.Close()
+	id := "panic-" + time.Now().Format("150405.000000000")
+	s := Stream{Store: Store{DB: db, Capacity: 1}, Client: client, Key: "aiops:test:" + id}
+	defer client.Del(ctx, s.Key)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(client.XGroupCreateMkStream(ctx, s.Key, group, "0").Err())
+	d, err := domain.NewDiagnosis(id, "inc-002")
+	check(err)
+	created, err := s.Store.Accept(ctx, d)
+	check(err)
+	if !created {
+		t.Fatal("duplicate fixture")
+	}
+	// First lose the lease during analysis. The same notification must remain pending.
+	s.Analyze = func(context.Context, string) (string, error) {
+		_, err := db.ExecContext(ctx, "UPDATE diagnosis_outbox SET lease_until=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE diagnosis_id=?", id)
+		check(err)
+		panic("analyzer panic")
+	}
+	var expired redis.XMessage
+	for i, want := range []string{"running", "pending", "failed"} {
+		_, err := client.XAdd(ctx, &redis.XAddArgs{Stream: s.Key, Values: map[string]any{"diagnosis_id": id, "schema_version": "1"}}).Result()
+		check(err)
+		rows, err := client.XReadGroup(ctx, &redis.XReadGroupArgs{Group: group, Consumer: "single", Streams: []string{s.Key, ">"}, Count: 1, Block: -1}).Result()
+		check(err)
+		s.process(ctx, rows[0].Messages[0])
+		if i == 0 {
+			expired = rows[0].Messages[0]
+		}
+		var status string
+		check(db.QueryRowContext(ctx, "SELECT status FROM diagnoses WHERE id=?", id).Scan(&status))
+		pending, err := client.XPending(ctx, s.Key, group).Result()
+		check(err)
+		if status != want || pending.Count != 1 || pending.Lower != expired.ID {
+			t.Fatalf("attempt %d: status=%s pending=%d", i+1, status, pending.Count)
+		}
+		s.Analyze = func(context.Context, string) (string, error) { panic("analyzer panic") }
+		if i == 1 {
+			var scheduled bool
+			check(db.QueryRowContext(ctx, "SELECT attempt=2 AND lease_until IS NULL AND available_at=publish_at FROM diagnosis_outbox WHERE diagnosis_id=?", id).Scan(&scheduled))
+			if !scheduled {
+				t.Fatal("retry was not scheduled")
+			}
+			_, err = db.ExecContext(ctx, "UPDATE diagnosis_outbox SET available_at=UTC_TIMESTAMP(6) WHERE diagnosis_id=?", id)
+			check(err)
+		}
+	}
+	// Replaying the stale delivery after terminal failure must only clean it up.
+	s.Analyze = func(context.Context, string) (string, error) {
+		t.Fatal("terminal task executed again")
+		return "", nil
+	}
+	s.process(ctx, expired)
+	pending, err := client.XPending(ctx, s.Key, group).Result()
+	check(err)
+	length, err := client.XLen(ctx, s.Key).Result()
+	check(err)
+	if pending.Count != 0 || length != 0 {
+		t.Fatalf("pending=%d stream length=%d", pending.Count, length)
+	}
+}
+
 func TestReliableQueue(t *testing.T) {
 	dsn := os.Getenv("AIOPS_QUEUE_TEST_DSN")
 	if dsn == "" {

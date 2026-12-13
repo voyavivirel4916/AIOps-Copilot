@@ -57,14 +57,19 @@ func (e *DiagnosisExecutor) worker() {
 			continue
 		}
 
-		result, err := item.job.Run(item.ctx)
+		result, err := RunTask(item.job.ID, "channel.run", func() (string, error) {
+			return item.job.Run(item.ctx)
+		})
 
 		if item.ctx.Err() != nil {
 			continue
 		}
 
 		if item.job.OnComplete != nil {
-			item.job.OnComplete(result, err)
+			func() {
+				defer RecoverHandler(item.job.ID, "channel.complete")
+				item.job.OnComplete(result, err)
+			}()
 		}
 	}
 }

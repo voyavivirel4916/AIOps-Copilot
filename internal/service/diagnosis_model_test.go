@@ -13,6 +13,65 @@ import (
 
 type waitingAnalyzer struct{}
 
+type panicAnalyzer struct{}
+
+func (panicAnalyzer) Analyze(_ context.Context, logs string) (diagnostic.Report, error) {
+	if logs == "private input" {
+		panic(logs)
+	}
+	return diagnostic.Report{Summary: "ok", PossibleCauses: []string{}, Evidence: []string{logs}, NextChecks: []string{"check"}}, nil
+}
+
+func TestPanicThenSuccessOnSingleWorker(t *testing.T) {
+	checkSingleWorker(t, repository.NewMemoryDiagnosisRepository())
+}
+
+type panicOnFailureSave struct {
+	domain.DiagnosisRepository
+	attempts int
+}
+
+func (r *panicOnFailureSave) Save(d domain.Diagnosis) error {
+	if d.Status() == domain.DiagnosisFailed {
+		r.attempts++
+		if r.attempts == 1 {
+			panic("interrupted failure write")
+		}
+	}
+	return r.DiagnosisRepository.Save(d)
+}
+
+func TestOnCompletePanic(t *testing.T) {
+	repo := &panicOnFailureSave{DiagnosisRepository: repository.NewMemoryDiagnosisRepository()}
+	checkSingleWorker(t, repo)
+	if repo.attempts != 2 {
+		t.Fatalf("failure writes = %d, want 2", repo.attempts)
+	}
+}
+
+func checkSingleWorker(t *testing.T, repo domain.DiagnosisRepository) {
+	t.Helper()
+	incidents := repository.NewMemoryIncidentRepository()
+	if err := incidents.Save(domain.Incident{ID: "inc", ServiceID: "svc", Title: "timeout"}); err != nil {
+		t.Fatal(err)
+	}
+	pool := executor.NewDiagnosisExecutor(2, 1)
+	defer pool.Stop()
+	svc := NewDiagnosisServiceWithAnalyzer(incidents, repo, pool, panicAnalyzer{})
+	for _, job := range []struct{ id, input string }{{"first", "private input"}, {"second", "healthy"}} {
+		if _, err := svc.CreateDiagnosisWithLog(job.id, "inc", job.input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pool.Stop()
+	for id, want := range map[string]domain.DiagnosisStatus{"first": domain.DiagnosisFailed, "second": domain.DiagnosisCompleted} {
+		d, found, err := repo.FindByID(id)
+		if err != nil || !found || d.Status() != want {
+			t.Fatalf("%s status=%s found=%v err=%v", id, d.Status(), found, err)
+		}
+	}
+}
+
 func (waitingAnalyzer) Analyze(ctx context.Context, logs string) (diagnostic.Report, error) {
 	<-ctx.Done()
 	return diagnostic.Report{}, ctx.Err()

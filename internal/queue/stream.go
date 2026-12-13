@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/voyavivirel4916/AIOps-Copilot/internal/executor"
 )
 
 type Stream struct {
@@ -88,6 +89,7 @@ func (s Stream) consume(ctx context.Context) {
 
 func (s Stream) process(ctx context.Context, m redis.XMessage) {
 	id, ok := m.Values["diagnosis_id"].(string)
+	defer executor.RecoverHandler(id, "redis.process")
 	if !ok || id == "" || m.Values["schema_version"] != "1" {
 		slog.Warn("invalid diagnosis message", "message_id", m.ID)
 	} else {
@@ -98,7 +100,9 @@ func (s Stream) process(ctx context.Context, m redis.XMessage) {
 		}
 		if owned {
 			analysisCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-			result, analysisErr := s.Analyze(analysisCtx, a.logs)
+			result, analysisErr := executor.RunTask(id, "redis.analyze", func() (string, error) {
+				return s.Analyze(analysisCtx, a.logs)
+			})
 			if analysisCtx.Err() != nil {
 				analysisErr = analysisCtx.Err()
 			}

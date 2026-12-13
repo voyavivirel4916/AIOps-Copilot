@@ -127,6 +127,15 @@ func (s *DiagnosisService) CreateDiagnosisWithLog(
 				return
 			}
 
+			// Retry only the guarded failure transition. The first write may have committed.
+			defer func() {
+				if value := recover(); value != nil {
+					executor.LogPanic(id, "channel.complete", value)
+					if retryErr := s.failDiagnosis(id); retryErr != nil {
+						log.Printf("diagnosis %s failure recovery failed: %v", id, retryErr)
+					}
+				}
+			}()
 			log.Printf("diagnosis %s execution failed: %v", id, err)
 
 			if failErr := s.failDiagnosis(id); failErr != nil {
